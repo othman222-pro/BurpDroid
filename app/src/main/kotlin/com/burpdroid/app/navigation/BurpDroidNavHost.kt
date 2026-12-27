@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Swap
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,7 +83,7 @@ private fun ToolsHubScreen() {
 
 private enum class Tool(val title: String, val icon: ImageVector) {
     REPEATER("Repeater", Icons.Filled.PlayArrow),
-    MATCH_REPLACE("Match & Replace", Icons.Filled.Swap),
+    MATCH_REPLACE("Match & Replace", Icons.Filled.SwapHoriz),
     COOKIE("Cookie Editor", Icons.Filled.Cookie),
     DECODER("Decoder", Icons.Filled.Code),
     SCOPE("Target Scope", Icons.Filled.Public)
