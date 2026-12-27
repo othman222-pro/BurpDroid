@@ -1,0 +1,1389 @@
+# ============================================================
+# STAGE 1 — Project Skeleton
+# ============================================================
+
+### FILE: .gitignore
+<<BURPDROID>>
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+<</BURPDROID>>
+
+### FILE: gradle.properties
+<<BURPDROID>>
+org.gradle.jvmargs=-Xmx4096m -Dfile.encoding=UTF-8 -XX:+UseParallelGC
+org.gradle.parallel=true
+org.gradle.caching=true
+org.gradle.configuration-cache=true
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+kotlin.code.style=official
+<</BURPDROID>>
+
+### FILE: settings.gradle.kts
+<<BURPDROID>>
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "BurpDroid"
+
+include(":app")
+include(":core:common")
+include(":core:designsystem")
+include(":core:database")
+include(":core:datastore")
+include(":domain")
+<</BURPDROID>>
+
+### FILE: build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.hilt) apply false
+}
+<</BURPDROID>>
+
+### FILE: gradle/libs.versions.toml
+<<BURPDROID>>
+[versions]
+agp = "8.7.3"
+kotlin = "2.0.21"
+ksp = "2.0.21-1.0.27"
+hilt = "2.52"
+room = "2.6.1"
+datastore = "1.1.1"
+coreKtx = "1.15.0"
+lifecycle = "2.8.7"
+activityCompose = "1.9.3"
+composeBom = "2024.12.01"
+coroutines = "1.9.0"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
+hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+<</BURPDROID>>
+
+### FILE: app/proguard-rules.pro
+<<BURPDROID>>
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+<</BURPDROID>>
+
+### FILE: app/src/main/AndroidManifest.xml
+<<BURPDROID>>
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application
+        android:name=".BurpDroidApplication"
+        android:allowBackup="false"
+        android:label="BurpDroid"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+<</BURPDROID>>
+
+### FILE: .github/workflows/build.yml
+<<BURPDROID>>
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: burpdroid-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 2 — core/common + core/designsystem
+# ============================================================
+
+### FILE: core/common/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.core.common"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: core/common/src/main/kotlin/com/burpdroid/core/common/AppResult.kt
+<<BURPDROID>>
+package com.burpdroid.core.common
+
+sealed interface AppResult<out T> {
+    data class Success<T>(val data: T) : AppResult<T>
+    data class Failure(val error: AppError) : AppResult<Nothing>
+}
+
+inline fun <T> AppResult<T>.onSuccess(action: (T) -> Unit): AppResult<T> {
+    if (this is AppResult.Success) action(data)
+    return this
+}
+
+inline fun <T> AppResult<T>.onFailure(action: (AppError) -> Unit): AppResult<T> {
+    if (this is AppResult.Failure) action(error)
+    return this
+}
+
+fun <T> AppResult<T>.getOrNull(): T? = (this as? AppResult.Success)?.data
+<</BURPDROID>>
+
+### FILE: core/common/src/main/kotlin/com/burpdroid/core/common/AppError.kt
+<<BURPDROID>>
+package com.burpdroid.core.common
+
+sealed class AppError(
+    override val message: String,
+    override val cause: Throwable? = null
+) : Throwable(message, cause) {
+    class Network(message: String, cause: Throwable? = null) : AppError(message, cause)
+    class Database(message: String, cause: Throwable? = null) : AppError(message, cause)
+    class ProxyError(message: String, cause: Throwable? = null) : AppError(message, cause)
+    class SecurityError(message: String, cause: Throwable? = null) : AppError(message, cause)
+    class ParseError(message: String, cause: Throwable? = null) : AppError(message, cause)
+    class ScopeViolation(message: String) : AppError(message)
+    class Unknown(message: String, cause: Throwable? = null) : AppError(message, cause)
+}
+<</BURPDROID>>
+
+### FILE: core/common/src/main/kotlin/com/burpdroid/core/common/DispatcherProvider.kt
+<<BURPDROID>>
+package com.burpdroid.core.common
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import javax.inject.Inject
+import javax.inject.Singleton
+
+interface DispatcherProvider {
+    val main: CoroutineDispatcher
+    val io: CoroutineDispatcher
+    val default: CoroutineDispatcher
+}
+
+@Singleton
+class DefaultDispatcherProvider @Inject constructor() : DispatcherProvider {
+    override val main: CoroutineDispatcher = Dispatchers.Main
+    override val io: CoroutineDispatcher = Dispatchers.IO
+    override val default: CoroutineDispatcher = Dispatchers.Default
+}
+<</BURPDROID>>
+
+### FILE: core/common/src/main/kotlin/com/burpdroid/core/common/Logger.kt
+<<BURPDROID>>
+package com.burpdroid.core.common
+
+import android.util.Log
+
+object BurpLogger {
+    private const val TAG = "BurpDroid"
+
+    fun d(message: String) = Log.d(TAG, message)
+    fun i(message: String) = Log.i(TAG, message)
+    fun w(message: String) = Log.w(TAG, message)
+    fun e(message: String, throwable: Throwable? = null) =
+        if (throwable != null) Log.e(TAG, message, throwable) else Log.e(TAG, message)
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.burpdroid.core.designsystem"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    api(libs.androidx.ui)
+    api(libs.androidx.ui.graphics)
+    api(libs.androidx.material3)
+    api(libs.androidx.material.icons.extended)
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/theme/Color.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.theme
+
+import androidx.compose.ui.graphics.Color
+
+val DarkBackground = Color(0xFF0A0E13)
+val DarkSurface = Color(0xFF141920)
+val DarkSurfaceVariant = Color(0xFF1E2530)
+
+val PrimaryCyan = Color(0xFF00D4AA)
+val PrimaryCyanDark = Color(0xFF00A886)
+
+val SecondaryGreen = Color(0xFF4ADE80)
+val AccentOrange = Color(0xFFFF8A3D)
+val ErrorRed = Color(0xFFF85149)
+val InfoBlue = Color(0xFF58A6FF)
+
+val TextPrimary = Color(0xFFE6EDF3)
+val TextSecondary = Color(0xFF8B949E)
+val TextTertiary = Color(0xFF6E7681)
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/theme/Type.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.theme
+
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+val BurpDroidTypography = Typography(
+    displayLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 44.sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp),
+    headlineMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp),
+    titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyLarge = TextStyle(fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
+    bodySmall = TextStyle(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
+    labelMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    labelSmall = TextStyle(fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 14.sp)
+)
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/theme/Dimens.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.theme
+
+import androidx.compose.ui.unit.dp
+
+object Dimens {
+    val SpaceXs = 4.dp
+    val SpaceSm = 8.dp
+    val SpaceMd = 12.dp
+    val SpaceLg = 16.dp
+    val SpaceXl = 24.dp
+    val Space2Xl = 32.dp
+
+    val CornerSm = 8.dp
+    val CornerMd = 12.dp
+    val CornerLg = 16.dp
+    val CornerXl = 24.dp
+    val CornerPill = 50.dp
+
+    val IconSm = 16.dp
+    val IconMd = 24.dp
+    val IconLg = 32.dp
+
+    val LogoSize = 96.dp
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/theme/Theme.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+
+private val BurpDroidDarkColors = darkColorScheme(
+    primary = PrimaryCyan,
+    onPrimary = DarkBackground,
+    primaryContainer = PrimaryCyanDark,
+    onPrimaryContainer = TextPrimary,
+    secondary = SecondaryGreen,
+    onSecondary = DarkBackground,
+    tertiary = InfoBlue,
+    onTertiary = DarkBackground,
+    background = DarkBackground,
+    onBackground = TextPrimary,
+    surface = DarkSurface,
+    onSurface = TextPrimary,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = TextSecondary,
+    error = ErrorRed,
+    onError = TextPrimary
+)
+
+@Composable
+fun BurpDroidTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = BurpDroidDarkColors,
+        typography = BurpDroidTypography,
+        content = content
+    )
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/component/BurpButton.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.component
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+
+@Composable
+fun BurpPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = RoundedCornerShape(Dimens.CornerMd),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = PrimaryCyan,
+            contentColor = DarkBackground,
+            disabledContainerColor = PrimaryCyan.copy(alpha = 0.3f),
+            disabledContentColor = DarkBackground
+        ),
+        contentPadding = PaddingValues(horizontal = Dimens.SpaceXl, vertical = Dimens.SpaceMd)
+    ) {
+        Text(text = text, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun BurpSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = RoundedCornerShape(Dimens.CornerMd),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = TextPrimary
+        ),
+        contentPadding = PaddingValues(horizontal = Dimens.SpaceXl, vertical = Dimens.SpaceMd)
+    ) {
+        Text(text = text, fontWeight = FontWeight.Medium)
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/component/BurpCard.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import com.burpdroid.core.designsystem.theme.DarkSurface
+import com.burpdroid.core.designsystem.theme.Dimens
+
+@Composable
+fun BurpCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Dimens.CornerMd))
+            .background(DarkSurface)
+            .padding(Dimens.SpaceLg),
+        content = content
+    )
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/component/BurpBadge.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.theme.DarkSurfaceVariant
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+
+@Composable
+fun BurpBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    textColor: Color = PrimaryCyan,
+    backgroundColor: Color = DarkSurfaceVariant
+) {
+    Text(
+        text = text,
+        color = textColor,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = modifier
+            .clip(RoundedCornerShape(Dimens.CornerPill))
+            .background(backgroundColor)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+    )
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/component/BurpTopBar.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun BurpTopBar(
+    title: String,
+    navigationIcon: ImageVector? = null,
+    onNavigationClick: (() -> Unit)? = null,
+    actions: @Composable () -> Unit = {}
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(horizontal = Dimens.SpaceSm, vertical = Dimens.SpaceMd),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (navigationIcon != null && onNavigationClick != null) {
+            IconButton(onClick = onNavigationClick) {
+                Icon(imageVector = navigationIcon, contentDescription = null, tint = TextSecondary)
+            }
+        }
+        Text(
+            text = title,
+            color = TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (navigationIcon != null) 0.dp else Dimens.SpaceLg)
+        )
+        actions()
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 3 — core/database (Room)
+# ============================================================
+
+### FILE: core/database/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.core.database"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.kotlinx.coroutines.core)
+}
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/entity/HistoryEntity.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "history")
+data class HistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val method: String,
+    val url: String,
+    val host: String,
+    val path: String,
+    val requestHeaders: String,
+    val requestBody: String?,
+    val responseStatus: Int?,
+    val responseHeaders: String?,
+    val responseBody: String?,
+    val responseTimeMs: Long?,
+    val contentLength: Long?,
+    val contentType: String?,
+    val timestamp: Long
+)
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/entity/SessionEntity.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "sessions")
+data class SessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val description: String?,
+    val cookiesJson: String?,
+    val headersJson: String?,
+    val tokensJson: String?,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/entity/ScopeEntity.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.entity
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "scope_rules")
+data class ScopeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val pattern: String,
+    val isInclude: Boolean,
+    val isRegex: Boolean,
+    val enabled: Boolean,
+    val createdAt: Long
+)
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/dao/HistoryDao.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.burpdroid.core.database.entity.HistoryEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface HistoryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: HistoryEntity): Long
+
+    @Delete
+    suspend fun delete(entry: HistoryEntity)
+
+    @Query("DELETE FROM history")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM history ORDER BY timestamp DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 500): Flow<List<HistoryEntity>>
+
+    @Query("SELECT * FROM history WHERE id = :id")
+    suspend fun findById(id: Long): HistoryEntity?
+
+    @Query("SELECT * FROM history WHERE url LIKE '%' || :query || '%' OR host LIKE '%' || :query || '%' ORDER BY timestamp DESC LIMIT :limit")
+    fun search(query: String, limit: Int = 200): Flow<List<HistoryEntity>>
+
+    @Query("SELECT COUNT(*) FROM history")
+    suspend fun count(): Int
+}
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/dao/SessionDao.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.burpdroid.core.database.entity.SessionEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface SessionDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(session: SessionEntity): Long
+
+    @Delete
+    suspend fun delete(session: SessionEntity)
+
+    @Query("SELECT * FROM sessions ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions WHERE id = :id")
+    suspend fun findById(id: Long): SessionEntity?
+}
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/dao/ScopeDao.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.burpdroid.core.database.entity.ScopeEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ScopeDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(rule: ScopeEntity): Long
+
+    @Delete
+    suspend fun delete(rule: ScopeEntity)
+
+    @Query("SELECT * FROM scope_rules WHERE enabled = 1")
+    fun observeEnabled(): Flow<List<ScopeEntity>>
+
+    @Query("SELECT * FROM scope_rules")
+    fun observeAll(): Flow<List<ScopeEntity>>
+}
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/converter/Converters.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.converter
+
+import androidx.room.TypeConverter
+
+class Converters {
+    @TypeConverter
+    fun fromBoolean(value: Boolean): Int = if (value) 1 else 0
+
+    @TypeConverter
+    fun toBoolean(value: Int): Boolean = value != 0
+}
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/BurpDatabase.kt
+<<BURPDROID>>
+package com.burpdroid.core.database
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import com.burpdroid.core.database.converter.Converters
+import com.burpdroid.core.database.dao.HistoryDao
+import com.burpdroid.core.database.dao.ScopeDao
+import com.burpdroid.core.database.dao.SessionDao
+import com.burpdroid.core.database.entity.HistoryEntity
+import com.burpdroid.core.database.entity.ScopeEntity
+import com.burpdroid.core.database.entity.SessionEntity
+
+@Database(
+    entities = [HistoryEntity::class, SessionEntity::class, ScopeEntity::class],
+    version = 1,
+    exportSchema = false
+)
+@androidx.room.TypeConverters(Converters::class)
+abstract class BurpDatabase : RoomDatabase() {
+    abstract fun historyDao(): HistoryDao
+    abstract fun sessionDao(): SessionDao
+    abstract fun scopeDao(): ScopeDao
+}
+<</BURPDROID>>
+
+### FILE: core/database/src/main/kotlin/com/burpdroid/core/database/di/DatabaseModule.kt
+<<BURPDROID>>
+package com.burpdroid.core.database.di
+
+import android.content.Context
+import androidx.room.Room
+import com.burpdroid.core.database.BurpDatabase
+import com.burpdroid.core.database.dao.HistoryDao
+import com.burpdroid.core.database.dao.ScopeDao
+import com.burpdroid.core.database.dao.SessionDao
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): BurpDatabase =
+        Room.databaseBuilder(context, BurpDatabase::class.java, "burpdroid.db")
+            .fallbackToDestructiveMigration()
+            .build()
+
+    @Provides
+    fun provideHistoryDao(db: BurpDatabase): HistoryDao = db.historyDao()
+
+    @Provides
+    fun provideSessionDao(db: BurpDatabase): SessionDao = db.sessionDao()
+
+    @Provides
+    fun provideScopeDao(db: BurpDatabase): ScopeDao = db.scopeDao()
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 4 — core/datastore
+# ============================================================
+
+### FILE: core/datastore/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.core.datastore"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.kotlinx.coroutines.core)
+}
+<</BURPDROID>>
+
+### FILE: core/datastore/src/main/kotlin/com/burpdroid/core/datastore/SettingsDataStore.kt
+<<BURPDROID>>
+package com.burpdroid.core.datastore
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "burpdroid_settings")
+
+@Singleton
+class SettingsDataStore @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private object Keys {
+        val proxyPort = intPreferencesKey("proxy_port")
+        val proxyRunning = booleanPreferencesKey("proxy_running")
+        val darkTheme = booleanPreferencesKey("dark_theme")
+        val interceptEnabled = booleanPreferencesKey("intercept_enabled")
+        val caInstalled = booleanPreferencesKey("ca_installed")
+        val userName = stringPreferencesKey("user_name")
+    }
+
+    val proxyPort: Flow<Int> = context.dataStore.data.map { it[Keys.proxyPort] ?: 8080 }
+    val proxyRunning: Flow<Boolean> = context.dataStore.data.map { it[Keys.proxyRunning] ?: false }
+    val darkTheme: Flow<Boolean> = context.dataStore.data.map { it[Keys.darkTheme] ?: true }
+    val interceptEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.interceptEnabled] ?: false }
+    val caInstalled: Flow<Boolean> = context.dataStore.data.map { it[Keys.caInstalled] ?: false }
+    val userName: Flow<String> = context.dataStore.data.map { it[Keys.userName] ?: "" }
+
+    suspend fun setProxyPort(port: Int) {
+        context.dataStore.edit { it[Keys.proxyPort] = port }
+    }
+
+    suspend fun setProxyRunning(running: Boolean) {
+        context.dataStore.edit { it[Keys.proxyRunning] = running }
+    }
+
+    suspend fun setInterceptEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.interceptEnabled] = enabled }
+    }
+
+    suspend fun setCaInstalled(installed: Boolean) {
+        context.dataStore.edit { it[Keys.caInstalled] = installed }
+    }
+
+    suspend fun setUserName(name: String) {
+        context.dataStore.edit { it[Keys.userName] = name }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 5 — domain + Hilt DI
+# ============================================================
+
+### FILE: domain/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+}
+
+android {
+    namespace = "com.burpdroid.domain"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(libs.kotlinx.coroutines.core)
+}
+<</BURPDROID>>
+
+### FILE: domain/src/main/kotlin/com/burpdroid/domain/model/HistoryEntry.kt
+<<BURPDROID>>
+package com.burpdroid.domain.model
+
+data class HistoryEntry(
+    val id: Long,
+    val method: String,
+    val url: String,
+    val host: String,
+    val path: String,
+    val requestHeaders: String,
+    val requestBody: String?,
+    val responseStatus: Int?,
+    val responseHeaders: String?,
+    val responseBody: String?,
+    val responseTimeMs: Long?,
+    val contentLength: Long?,
+    val contentType: String?,
+    val timestamp: Long
+)
+<</BURPDROID>>
+
+### FILE: domain/src/main/kotlin/com/burpdroid/domain/model/Session.kt
+<<BURPDROID>>
+package com.burpdroid.domain.model
+
+data class Session(
+    val id: Long,
+    val name: String,
+    val description: String?,
+    val cookiesJson: String?,
+    val headersJson: String?,
+    val tokensJson: String?,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+<</BURPDROID>>
+
+### FILE: domain/src/main/kotlin/com/burpdroid/domain/model/ScopeRule.kt
+<<BURPDROID>>
+package com.burpdroid.domain.model
+
+data class ScopeRule(
+    val id: Long,
+    val pattern: String,
+    val isInclude: Boolean,
+    val isRegex: Boolean,
+    val enabled: Boolean,
+    val createdAt: Long
+)
+<</BURPDROID>>
+
+### FILE: domain/src/main/kotlin/com/burpdroid/domain/repository/HistoryRepository.kt
+<<BURPDROID>>
+package com.burpdroid.domain.repository
+
+import com.burpdroid.domain.model.HistoryEntry
+import kotlinx.coroutines.flow.Flow
+
+interface HistoryRepository {
+    suspend fun save(entry: HistoryEntry): Long
+    suspend fun delete(entry: HistoryEntry)
+    suspend fun clearAll()
+    suspend fun findById(id: Long): HistoryEntry?
+    fun observeRecent(limit: Int = 500): Flow<List<HistoryEntry>>
+    fun search(query: String, limit: Int = 200): Flow<List<HistoryEntry>>
+    suspend fun count(): Int
+}
+<</BURPDROID>>
+
+### FILE: domain/src/main/kotlin/com/burpdroid/domain/repository/SessionRepository.kt
+<<BURPDROID>>
+package com.burpdroid.domain.repository
+
+import com.burpdroid.domain.model.Session
+import kotlinx.coroutines.flow.Flow
+
+interface SessionRepository {
+    suspend fun save(session: Session): Long
+    suspend fun delete(session: Session)
+    suspend fun findById(id: Long): Session?
+    fun observeAll(): Flow<List<Session>>
+}
+<</BURPDROID>>
+
+### FILE: domain/src/main/kotlin/com/burpdroid/domain/repository/ScopeRepository.kt
+<<BURPDROID>>
+package com.burpdroid.domain.repository
+
+import com.burpdroid.domain.model.ScopeRule
+import kotlinx.coroutines.flow.Flow
+
+interface ScopeRepository {
+    suspend fun save(rule: ScopeRule): Long
+    suspend fun delete(rule: ScopeRule)
+    fun observeEnabled(): Flow<List<ScopeRule>>
+    fun observeAll(): Flow<List<ScopeRule>>
+}
+<</BURPDROID>>
+
+### FILE: app/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.burpdroid.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.5.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":domain"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/BurpDroidApplication.kt
+<<BURPDROID>>
+package com.burpdroid.app
+
+import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
+
+@HiltAndroidApp
+class BurpDroidApplication : Application()
+<</BURPDROID>>
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/MainActivity.kt
+<<BURPDROID>>
+package com.burpdroid.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.burpdroid.app.ui.screen.WelcomeScreen
+import com.burpdroid.core.designsystem.theme.BurpDroidTheme
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            BurpDroidTheme {
+                WelcomeScreen()
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/ui/screen/WelcomeScreen.kt
+<<BURPDROID>>
+package com.burpdroid.app.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.component.BurpBadge
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.DarkSurface
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.PrimaryCyanDark
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun WelcomeScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(DarkBackground, DarkSurface)))
+            .systemBarsPadding(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(Dimens.Space2Xl)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(Dimens.LogoSize)
+                    .clip(RoundedCornerShape(Dimens.CornerXl))
+                    .background(Brush.linearGradient(listOf(PrimaryCyan, PrimaryCyanDark))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "B",
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.Black,
+                    color = DarkBackground
+                )
+            }
+
+            Spacer(Modifier.height(Dimens.SpaceXl))
+
+            Text(
+                text = "BurpDroid",
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+
+            Spacer(Modifier.height(Dimens.SpaceSm))
+
+            Text(
+                text = "Web Application Security Testing\nfor Android",
+                fontSize = 15.sp,
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+                lineHeight = 22.sp
+            )
+
+            Spacer(Modifier.height(40.dp))
+
+            BurpBadge(text = "Stage 5 · Domain + DI")
+
+            Spacer(Modifier.height(60.dp))
+
+            Text(text = "v0.5.0", color = TextSecondary, fontSize = 12.sp)
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: README.md
+<<BURPDROID>>
+# BurpDroid
+
+**Web Application Security Testing for Android**
+A mobile-native security testing toolkit for authorized penetration testing.
+
+## Status
+
+- Stage 1: Project skeleton + CI build ✅
+- Stage 2: Core modules (common + designsystem) ✅
+- Stage 3: Database layer (Room) ✅
+- Stage 4: DataStore (settings persistence) ✅
+- Stage 5: Domain layer + Hilt DI ✅
+
+## Architecture
+

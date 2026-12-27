@@ -1,0 +1,906 @@
+# ============================================================
+# STAGE 11-15 — MITM wiring + Intercept + History + WS + SOCKS5
+# ============================================================
+
+### FILE: core/network-engine/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.core.network"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:database"))
+    implementation(project(":domain"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.bouncycastle.prov)
+    implementation(libs.bouncycastle.pkix)
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/tls/TlsMitmHandler.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.tls
+
+import com.burpdroid.core.common.BurpLogger
+import java.net.Socket
+import java.security.KeyPair
+import java.security.KeyStore
+import java.security.cert.X509Certificate
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+
+/**
+ * Builds SSL contexts for MITM:
+ *  - serverContext: presents a fake host cert to the client
+ *  - clientContext: trusts everything (we are MITM, we see everything anyway)
+ */
+object TlsMitmHandler {
+
+    private const val PASSWORD = "burpdroid"
+
+    fun createServerSslContext(
+        hostKeyPair: KeyPair,
+        hostCert: X509Certificate,
+        caCert: X509Certificate
+    ): SSLContext? {
+        return try {
+            val ks = KeyStore.getInstance("PKCS12")
+            ks.load(null, null)
+            ks.setKeyEntry(
+                "host",
+                hostKeyPair.private,
+                PASSWORD.toCharArray(),
+                arrayOf(hostCert, caCert)
+            )
+
+            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+            kmf.init(ks, PASSWORD.toCharArray())
+
+            val ctx = SSLContext.getInstance("TLS")
+            ctx.init(kmf.keyManagers, null, null)
+            ctx
+        } catch (e: Exception) {
+            BurpLogger.e("Server SSLContext create failed", e)
+            null
+        }
+    }
+
+    fun createClientSslContext(): SSLContext? {
+        return try {
+            val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+                override fun checkServerTrusted(chain: Array<X509Certificate>?, authType: String?) {}
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            })
+            val ctx = SSLContext.getInstance("TLS")
+            ctx.init(null, trustAll, null)
+            ctx
+        } catch (e: Exception) {
+            BurpLogger.e("Client SSLContext create failed", e)
+            null
+        }
+    }
+
+    fun wrapAsServer(
+        socket: Socket,
+        sslContext: SSLContext,
+        host: String,
+        timeoutMs: Int = 30_000
+    ): SSLSocket? {
+        return try {
+            val factory = sslContext.socketFactory
+            val ssl = factory.createSocket(socket, host, socket.port, true) as SSLSocket
+            ssl.useClientMode = false
+            ssl.soTimeout = timeoutMs
+            ssl.startHandshake()
+            ssl
+        } catch (e: Exception) {
+            BurpLogger.e("wrapAsServer failed for $host: ${e.message}", e)
+            null
+        }
+    }
+
+    fun wrapAsClient(
+        socket: Socket,
+        sslContext: SSLContext,
+        host: String,
+        port: Int,
+        timeoutMs: Int = 30_000
+    ): SSLSocket? {
+        return try {
+            val factory = sslContext.socketFactory
+            val ssl = factory.createSocket(socket, host, port, true) as SSLSocket
+            ssl.useClientMode = true
+            ssl.soTimeout = timeoutMs
+            ssl.startHandshake()
+            ssl
+        } catch (e: Exception) {
+            BurpLogger.e("wrapAsClient failed for $host:$port: ${e.message}", e)
+            null
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/proxy/SslUpstreamConnection.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.proxy
+
+import com.burpdroid.core.network.tls.TlsMitmHandler
+import java.io.BufferedInputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.ssl.SSLSocket
+
+class SslUpstreamConnection(
+    private val host: String,
+    private val port: Int,
+    private val connectTimeoutMs: Int,
+    private val readTimeoutMs: Int
+) : AutoCloseable {
+
+    private var socket: SSLSocket? = null
+
+    fun connect() {
+        val plain = Socket()
+        try {
+            plain.connect(InetSocketAddress(host, port), connectTimeoutMs)
+
+            val ctx = TlsMitmHandler.createClientSslContext()
+                ?: throw IllegalStateException("Cannot create client SSL context")
+
+            val ssl = TlsMitmHandler.wrapAsClient(plain, ctx, host, port, readTimeoutMs)
+                ?: throw IllegalStateException("TLS handshake failed for $host:$port")
+
+            socket = ssl
+        } catch (e: Exception) {
+            try { plain.close() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    fun inputStream(): InputStream =
+        BufferedInputStream(
+            socket?.inputStream ?: throw IllegalStateException("Not connected")
+        )
+
+    fun outputStream(): OutputStream =
+        socket?.outputStream ?: throw IllegalStateException("Not connected")
+
+    override fun close() {
+        try { socket?.close() } catch (_: Exception) {}
+        socket = null
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/proxy/ProxyEngine.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.proxy
+
+import com.burpdroid.core.common.AppResult
+import com.burpdroid.core.common.BurpLogger
+import com.burpdroid.core.network.connection.ClientConnection
+import com.burpdroid.core.network.connection.ConnectionManager
+import com.burpdroid.core.network.connection.ProxyConfig
+import com.burpdroid.core.network.http.HttpHeaders
+import com.burpdroid.core.network.http.HttpMethod
+import com.burpdroid.core.network.http.HttpParser
+import com.burpdroid.core.network.http.HttpRequest
+import com.burpdroid.core.network.http.HttpResponse
+import com.burpdroid.core.network.http.HttpSerializer
+import com.burpdroid.core.network.http.HttpVersion
+import com.burpdroid.core.network.intercept.InterceptManager
+import com.burpdroid.core.network.server.ProxyServer
+import com.burpdroid.core.network.tls.CertificateGenerator
+import com.burpdroid.core.network.tls.KeyStoreManager
+import com.burpdroid.core.network.tls.TlsConfig
+import com.burpdroid.core.network.tls.TlsMitmHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import java.net.Socket
+import java.util.concurrent.atomic.AtomicInteger
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ProxyEngine @Inject constructor(
+    private val interceptManager: InterceptManager,
+    private val historySink: HistorySink,
+    private val keyStoreManager: KeyStoreManager
+) {
+    private var config: ProxyConfig = ProxyConfig()
+    private var server: ProxyServer? = null
+    private var connectionManager: ConnectionManager? = null
+    private val requestProcessor = RequestProcessor(config)
+    private val responseProcessor = ResponseProcessor()
+
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val requestCount = AtomicInteger(0)
+    private val responseCount = AtomicInteger(0)
+
+    fun start(port: Int = 8080): ProxyEngineState {
+        return try {
+            if (server?.isRunning() == true) {
+                return ProxyEngineState.Running(config.port)
+            }
+            config = config.copy(port = port)
+            connectionManager = ConnectionManager(config)
+            server = ProxyServer(config) { socket -> handleClient(socket) }
+            server?.start()
+            BurpLogger.i("ProxyEngine started on port $port")
+            ProxyEngineState.Running(port)
+        } catch (e: Exception) {
+            BurpLogger.e("ProxyEngine start failed", e)
+            ProxyEngineState.Error(e.message ?: "Unknown error")
+        }
+    }
+
+    fun stop() {
+        server?.stop()
+        server = null
+    }
+
+    fun isRunning(): Boolean = server?.isRunning() == true
+    fun stats(): Pair<Int, Int> = requestCount.get() to responseCount.get()
+
+    private fun handleClient(socket: Socket) {
+        val cm = connectionManager ?: return
+        if (!cm.tryAcquire()) {
+            try { socket.close() } catch (_: Exception) {}
+            return
+        }
+        val client = ClientConnection(socket)
+        try {
+            handleRequest(client)
+        } catch (e: Exception) {
+            BurpLogger.e("Client handling error: ${e.message}", e)
+        } finally {
+            client.close()
+            cm.release()
+        }
+    }
+
+    private fun handleRequest(client: ClientConnection) {
+        val parsed = HttpParser.parseRequest(client.inputStream())
+        when (parsed) {
+            is AppResult.Failure -> {
+                BurpLogger.w("Parse failed: ${parsed.error.message}")
+                return
+            }
+            is AppResult.Success -> {
+                var request = parsed.data
+                requestCount.incrementAndGet()
+
+                if (request.method == HttpMethod.CONNECT) {
+                    handleConnect(client, request.target)
+                    return
+                }
+
+                // Intercept: pause if enabled + matching
+                if (interceptManager.shouldIntercept(request)) {
+                    val modified = runBlocking { interceptManager.pauseRequest(request) }
+                    if (modified == null) {
+                        BurpLogger.i("HTTP request dropped by user")
+                        return
+                    }
+                    request = modified
+                }
+
+                val forwardResult = requestProcessor.forward(request)
+                when (forwardResult) {
+                    is AppResult.Failure -> sendError(client, 502, "Bad Gateway")
+                    is AppResult.Success -> {
+                        val (upstream, startedAt) = forwardResult.data
+                        try {
+                            val respResult = responseProcessor.readResponse(upstream)
+                            when (respResult) {
+                                is AppResult.Success -> {
+                                    var response = respResult.data
+                                    responseCount.incrementAndGet()
+
+                                    if (interceptManager.shouldIntercept(response)) {
+                                        val modified = runBlocking {
+                                            interceptManager.pauseResponse(response)
+                                        }
+                                        if (modified == null) {
+                                            BurpLogger.i("HTTP response dropped by user")
+                                            return
+                                        }
+                                        response = modified
+                                    }
+
+                                    HttpSerializer.writeResponse(client.outputStream(), response)
+                                    recordHistory(
+                                        request,
+                                        response,
+                                        System.currentTimeMillis() - startedAt
+                                    )
+                                }
+                                is AppResult.Failure -> sendError(client, 502, "Bad Gateway")
+                            }
+                        } finally {
+                            upstream.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleConnect(client: ClientConnection, target: String) {
+        val parts = target.split(":")
+        if (parts.size != 2) {
+            sendError(client, 400, "Bad Request")
+            return
+        }
+        val host = parts[0]
+        val port = parts[1].toIntOrNull() ?: 443
+
+        // 1. Acknowledge CONNECT (plain text, before TLS)
+        try {
+            val established = "HTTP/1.1 200 Connection Established\r\n\r\n"
+            client.outputStream().write(established.toByteArray())
+            client.outputStream().flush()
+        } catch (e: Exception) {
+            BurpLogger.e("CONNECT ack failed: ${e.message}", e)
+            return
+        }
+
+        // 2. Load or create CA
+        val ca = keyStoreManager.loadOrCreateCa(TlsConfig())
+        if (ca == null) {
+            BurpLogger.e("No CA available for MITM on $host:$port")
+            return
+        }
+        val (caKeyPair, caCert, _) = ca
+
+        // 3. Generate fake host cert signed by our CA
+        val (hostKeyPair, hostCert) =
+            CertificateGenerator.generateHostCertificate(host, caKeyPair, caCert)
+
+        // 4. Server SSL context that presents our fake cert
+        val serverCtx = TlsMitmHandler.createServerSslContext(hostKeyPair, hostCert, caCert)
+        if (serverCtx == null) {
+            BurpLogger.e("Server SSLContext failed for $host")
+            return
+        }
+
+        // 5. Wrap client socket as server TLS socket
+        val clientSsl = TlsMitmHandler.wrapAsServer(client.socket, serverCtx, host)
+        if (clientSsl == null) {
+            BurpLogger.e("Client TLS wrap failed for $host:$port")
+            return
+        }
+
+        try {
+            // 6. Read the HTTP request over TLS
+            val parsed = HttpParser.parseRequest(clientSsl.inputStream)
+            if (parsed is AppResult.Failure) {
+                BurpLogger.w("MITM: request parse failed: ${parsed.error.message}")
+                return
+            }
+            var request = (parsed as AppResult.Success).data
+            requestCount.incrementAndGet()
+
+            // Ensure Host header is present
+            if (!request.headers.contains("Host")) {
+                request = request.copy(
+                    headers = request.headers.copy().apply { add("Host", "$host:$port") }
+                )
+            }
+
+            // Intercept
+            if (interceptManager.shouldIntercept(request)) {
+                val modified = runBlocking { interceptManager.pauseRequest(request) }
+                if (modified == null) {
+                    BurpLogger.i("HTTPS request dropped by user")
+                    return
+                }
+                request = modified
+            }
+
+            // 7. Connect to real upstream over TLS
+            val upstream = SslUpstreamConnection(host, port, 15_000, 30_000)
+            val startedAt = System.currentTimeMillis()
+            try {
+                try {
+                    upstream.connect()
+                } catch (e: Exception) {
+                    BurpLogger.e("MITM upstream connect failed for $host:$port: ${e.message}", e)
+                    return
+                }
+
+                HttpSerializer.writeRequest(upstream.outputStream(), request)
+
+                // 8. Read upstream response
+                val respParsed = HttpParser.parseResponse(upstream.inputStream())
+                if (respParsed is AppResult.Failure) {
+                    BurpLogger.w("MITM: response parse failed: ${respParsed.error.message}")
+                    return
+                }
+                var response = (respParsed as AppResult.Success).data
+                responseCount.incrementAndGet()
+
+                if (interceptManager.shouldIntercept(response)) {
+                    val modified = runBlocking { interceptManager.pauseResponse(response) }
+                    if (modified == null) {
+                        BurpLogger.i("HTTPS response dropped by user")
+                        return
+                    }
+                    response = modified
+                }
+
+                // 9. Send response back over TLS to client
+                HttpSerializer.writeResponse(clientSsl.outputStream, response)
+                recordHistory(request, response, System.currentTimeMillis() - startedAt)
+            } finally {
+                upstream.close()
+            }
+        } catch (e: Exception) {
+            BurpLogger.e("MITM handler error for $host:$port: ${e.message}", e)
+        } finally {
+            try { clientSsl.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun sendError(client: ClientConnection, code: Int, reason: String) {
+        val body = "BurpDroid error: $code $reason".toByteArray()
+        val response = HttpResponse(
+            version = HttpVersion.HTTP_1_1,
+            statusCode = code,
+            reasonPhrase = reason,
+            headers = HttpHeaders.empty().apply {
+                add("Content-Type", "text/plain; charset=utf-8")
+                add("Content-Length", body.size.toString())
+                add("Connection", "close")
+            },
+            body = body
+        )
+        try {
+            HttpSerializer.writeResponse(client.outputStream(), response)
+        } catch (_: Exception) {}
+    }
+
+    private fun recordHistory(request: HttpRequest, response: HttpResponse?, durationMs: Long) {
+        scope.launch {
+            try {
+                historySink.record(request, response, durationMs)
+            } catch (e: Exception) {
+                BurpLogger.e("History record failed: ${e.message}", e)
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/history/RoomHistorySink.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.history
+
+import com.burpdroid.core.database.dao.HistoryDao
+import com.burpdroid.core.database.entity.HistoryEntity
+import com.burpdroid.core.network.http.HttpHeaders
+import com.burpdroid.core.network.http.HttpRequest
+import com.burpdroid.core.network.http.HttpResponse
+import com.burpdroid.core.network.proxy.HistorySink
+
+class RoomHistorySink(
+    private val historyDao: HistoryDao
+) : HistorySink {
+
+    override suspend fun record(request: HttpRequest, response: HttpResponse?, durationMs: Long) {
+        val entity = HistoryEntity(
+            method = request.method.name,
+            url = buildUrl(request),
+            host = request.host,
+            path = request.target,
+            requestHeaders = formatHeaders(request.headers),
+            requestBody = request.body?.let { String(it, Charsets.UTF_8) }
+                ?.takeIf { it.isNotEmpty() },
+            responseStatus = response?.statusCode,
+            responseHeaders = response?.let { formatHeaders(it.headers) },
+            responseBody = response?.body?.let { String(it, Charsets.UTF_8) }
+                ?.takeIf { it.isNotEmpty() },
+            responseTimeMs = durationMs,
+            contentLength = response?.contentLength,
+            contentType = response?.contentType,
+            timestamp = System.currentTimeMillis()
+        )
+        historyDao.insert(entity)
+    }
+
+    private fun buildUrl(request: HttpRequest): String {
+        val scheme = if (request.headers.get("X-BurpDroid-Scheme") == "https") "https" else "http"
+        val host = request.host
+        val target = if (request.target.startsWith("/")) request.target else "/${request.target}"
+        return "$scheme://$host$target"
+    }
+
+    private fun formatHeaders(headers: HttpHeaders): String =
+        headers.all().joinToString("\r\n") { "${it.first}: ${it.second}" }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/di/HistoryModule.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.di
+
+import com.burpdroid.core.database.dao.HistoryDao
+import com.burpdroid.core.network.history.RoomHistorySink
+import com.burpdroid.core.network.proxy.HistorySink
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object HistoryModule {
+
+    @Provides
+    @Singleton
+    fun provideHistorySink(historyDao: HistoryDao): HistorySink =
+        RoomHistorySink(historyDao)
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/di/SecurityModule.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.di
+
+import android.content.Context
+import com.burpdroid.core.network.tls.KeyStoreManager
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object SecurityModule {
+
+    @Provides
+    @Singleton
+    fun provideKeyStoreManager(@ApplicationContext context: Context): KeyStoreManager =
+        KeyStoreManager(context)
+}
+<</BURPDROID>>
+
+### DELETE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/di/NetworkModule.kt
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/websocket/WebSocketDetector.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.websocket
+
+import com.burpdroid.core.network.http.HttpRequest
+
+object WebSocketDetector {
+
+    fun isUpgradeRequest(request: HttpRequest): Boolean {
+        val upgrade = request.headers.get("Upgrade") ?: return false
+        if (!upgrade.equals("websocket", ignoreCase = true)) return false
+        return request.headers.contains("Sec-WebSocket-Key")
+    }
+
+    fun isUpgradeResponse(statusCode: Int): Boolean = statusCode == 101
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/websocket/WebSocketFrame.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.websocket
+
+data class WebSocketFrame(
+    val id: String,
+    val connectionId: String,
+    val direction: Direction,
+    val isText: Boolean,
+    val isFinal: Boolean,
+    val payload: String,
+    val timestamp: Long
+) {
+    enum class Direction {
+        CLIENT_TO_SERVER,
+        SERVER_TO_CLIENT
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/websocket/WebSocketRecorder.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.websocket
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class WebSocketConnection(
+    val id: String,
+    val url: String,
+    val host: String,
+    val path: String,
+    val startedAt: Long,
+    val closedAt: Long? = null,
+    val state: String = "OPEN"
+)
+
+@Singleton
+class WebSocketRecorder @Inject constructor() {
+
+    private val _connections = MutableStateFlow<List<WebSocketConnection>>(emptyList())
+    val connections: StateFlow<List<WebSocketConnection>> = _connections
+
+    private val _frames = MutableStateFlow<List<WebSocketFrame>>(emptyList())
+    val frames: StateFlow<List<WebSocketFrame>> = _frames
+
+    fun recordConnection(connection: WebSocketConnection) {
+        _connections.update { it + connection }
+    }
+
+    fun closeConnection(id: String, closedAt: Long = System.currentTimeMillis()) {
+        _connections.update { list ->
+            list.map {
+                if (it.id == id) it.copy(closedAt = closedAt, state = "CLOSED") else it
+            }
+        }
+    }
+
+    fun recordFrame(frame: WebSocketFrame) {
+        _frames.update { it + frame }
+    }
+
+    fun framesFor(connectionId: String): List<WebSocketFrame> =
+        _frames.value.filter { it.connectionId == connectionId }
+
+    fun clear() {
+        _connections.value = emptyList()
+        _frames.value = emptyList()
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/upstream/UpstreamProxyConfig.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.upstream
+
+data class UpstreamProxyConfig(
+    val enabled: Boolean = false,
+    val type: Type = Type.HTTP,
+    val host: String = "",
+    val port: Int = 8080,
+    val username: String? = null,
+    val password: String? = null
+) {
+    enum class Type { HTTP, SOCKS5 }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/upstream/Socks5Client.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.upstream
+
+import java.io.IOException
+import java.io.InputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+
+/**
+ * Minimal SOCKS5 client (no auth).
+ * Used as an upstream proxy: we connect to the SOCKS5 proxy, ask it to
+ * connect to the real target, and get back a plain socket.
+ */
+class Socks5Client(
+    private val proxyHost: String,
+    private val proxyPort: Int,
+    private val timeoutMs: Int = 10_000
+) {
+
+    fun connect(targetHost: String, targetPort: Int): Socket {
+        val socket = Socket()
+        try {
+            socket.connect(InetSocketAddress(proxyHost, proxyPort), timeoutMs)
+            socket.soTimeout = timeoutMs
+
+            val out = socket.getOutputStream()
+            val inp = socket.getInputStream()
+
+            // 1. Greeting: no auth
+            out.write(byteArrayOf(0x05, 0x01, 0x00))
+            out.flush()
+
+            val greetingResp = ByteArray(2)
+            readFully(inp, greetingResp)
+            if (greetingResp[0] != 0x05.toByte() || greetingResp[1] != 0x00.toByte()) {
+                throw IOException("SOCKS5 method negotiation failed")
+            }
+
+            // 2. CONNECT command with domain name
+            val hostBytes = targetHost.toByteArray(Charsets.UTF_8)
+            val portBytes = byteArrayOf(
+                (targetPort shr 8 and 0xFF).toByte(),
+                (targetPort and 0xFF).toByte()
+            )
+
+            val req = ByteArray(7 + hostBytes.size)
+            req[0] = 0x05
+            req[1] = 0x01  // CONNECT
+            req[2] = 0x00  // RSV
+            req[3] = 0x03  // ATYP: domain name
+            req[4] = hostBytes.size.toByte()
+            System.arraycopy(hostBytes, 0, req, 5, hostBytes.size)
+            req[5 + hostBytes.size] = portBytes[0]
+            req[6 + hostBytes.size] = portBytes[1]
+
+            out.write(req)
+            out.flush()
+
+            // 3. Read response
+            val respHeader = ByteArray(4)
+            readFully(inp, respHeader)
+
+            if (respHeader[0] != 0x05.toByte()) {
+                throw IOException("Invalid SOCKS5 version: ${respHeader[0]}")
+            }
+            if (respHeader[1] != 0x00.toByte()) {
+                throw IOException("SOCKS5 connect failed: code=${respHeader[1]}")
+            }
+
+            // 4. Skip bound address
+            when (respHeader[3]) {
+                0x01.toByte() -> readFully(inp, ByteArray(4 + 2))
+                0x03.toByte() -> {
+                    val len = inp.read()
+                    if (len < 0) throw IOException("Unexpected EOF reading bound addr length")
+                    readFully(inp, ByteArray(len + 2))
+                }
+                0x04.toByte() -> readFully(inp, ByteArray(16 + 2))
+                else -> throw IOException("Unknown ATYP: ${respHeader[3]}")
+            }
+
+            return socket
+        } catch (e: Exception) {
+            try { socket.close() } catch (_: Exception) {}
+            throw e
+        }
+    }
+
+    private fun readFully(inp: InputStream, buf: ByteArray) {
+        var offset = 0
+        while (offset < buf.size) {
+            val n = inp.read(buf, offset, buf.size - offset)
+            if (n == -1) throw IOException("Unexpected EOF")
+            offset += n
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/ui/screen/WelcomeScreen.kt
+<<BURPDROID>>
+package com.burpdroid.app.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.component.BurpBadge
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.DarkSurface
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.PrimaryCyanDark
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun WelcomeScreen() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(DarkBackground, DarkSurface)))
+            .systemBarsPadding(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(Dimens.Space2Xl)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(Dimens.LogoSize)
+                    .clip(RoundedCornerShape(Dimens.CornerXl))
+                    .background(Brush.linearGradient(listOf(PrimaryCyan, PrimaryCyanDark))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "B",
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.Black,
+                    color = DarkBackground
+                )
+            }
+
+            Spacer(Modifier.height(Dimens.SpaceXl))
+
+            Text(
+                text = "BurpDroid",
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+
+            Spacer(Modifier.height(Dimens.SpaceSm))
+
+            Text(
+                text = "Web Application Security Testing\nfor Android",
+                fontSize = 15.sp,
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+                lineHeight = 22.sp
+            )
+
+            Spacer(Modifier.height(40.dp))
+
+            BurpBadge(text = "Stage 15 · HTTPS MITM Core")
+
+            Spacer(Modifier.height(60.dp))
+
+            Text(text = "v0.15.0", color = TextSecondary, fontSize = 12.sp)
+        }
+    }
+}
+<</BURPDROID>>
