@@ -1,0 +1,1400 @@
+# ============================================================
+# STAGES 36-40 — SCANNER
+# ============================================================
+
+### FILE: settings.gradle.kts
+<<BURPDROID>>
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "BurpDroid"
+
+include(":app")
+include(":core:common")
+include(":core:designsystem")
+include(":core:database")
+include(":core:datastore")
+include(":core:network-engine")
+include(":domain")
+include(":feature:dashboard")
+include(":feature:history")
+include(":feature:repeater")
+include(":feature:matchreplace")
+include(":feature:cookieeditor")
+include(":feature:intercept")
+include(":feature:settings")
+include(":feature:decoder")
+include(":feature:scope")
+include(":feature:intruder")
+include(":feature:sequencer")
+include(":feature:websocket")
+include(":feature:apitools")
+include(":feature:scanner")
+<</BURPDROID>>
+
+### FILE: app/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.burpdroid.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.40.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":core:network-engine"))
+    implementation(project(":domain"))
+    implementation(project(":feature:dashboard"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:repeater"))
+    implementation(project(":feature:matchreplace"))
+    implementation(project(":feature:cookieeditor"))
+    implementation(project(":feature:intercept"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:decoder"))
+    implementation(project(":feature:scope"))
+    implementation(project(":feature:intruder"))
+    implementation(project(":feature:sequencer"))
+    implementation(project(":feature:websocket"))
+    implementation(project(":feature:apitools"))
+    implementation(project(":feature:scanner"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.scanner"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network-engine"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 36 — Finding model + Severity + Scanner engine core
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/Severity.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+enum class Severity(val label: String, val weight: Int) {
+    INFO("Info", 0),
+    LOW("Low", 1),
+    MEDIUM("Medium", 2),
+    HIGH("High", 3),
+    CRITICAL("Critical", 4)
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/CheckType.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+enum class CheckType {
+    PASSIVE,
+    ACTIVE
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/Finding.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+data class Finding(
+    val id: String,
+    val title: String,
+    val description: String,
+    val severity: Severity,
+    val type: CheckType,
+    val url: String,
+    val evidence: String,
+    val recommendation: String
+)
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScanRequest.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+data class ScanRequest(
+    val url: String,
+    val host: String,
+    val port: Int,
+    val isHttps: Boolean,
+    val path: String
+)
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/HttpClient.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import com.burpdroid.core.common.AppResult
+import com.burpdroid.core.network.connection.UpstreamConnection
+import com.burpdroid.core.network.http.HttpHeaders
+import com.burpdroid.core.network.http.HttpMethod
+import com.burpdroid.core.network.http.HttpParser
+import com.burpdroid.core.network.http.HttpRequest
+import com.burpdroid.core.network.http.HttpResponse
+import com.burpdroid.core.network.http.HttpSerializer
+import com.burpdroid.core.network.http.HttpVersion
+import com.burpdroid.core.network.proxy.SslUpstreamConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ScannerHttpClient @Inject constructor() {
+
+    suspend fun send(
+        method: String,
+        host: String,
+        port: Int,
+        isHttps: Boolean,
+        path: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+        body: String? = null
+    ): HttpResponse? = withContext(Dispatchers.IO) {
+        try {
+            val headers = HttpHeaders.empty()
+            headers.add("Host", "$host:$port")
+            headers.add("User-Agent", "BurpDroid-Scanner/1.0")
+            headers.add("Accept", "*/*")
+            headers.add("Connection", "close")
+            extraHeaders.forEach { (k, v) -> headers.set(k, v) }
+            if (body != null) {
+                headers.set("Content-Length", body.toByteArray().size.toString())
+            }
+
+            val request = HttpRequest(
+                method = HttpMethod.parse(method),
+                target = path.ifBlank { "/" },
+                version = HttpVersion.HTTP_1_1,
+                headers = headers,
+                body = body?.toByteArray()
+            )
+
+            val inStream: java.io.InputStream
+            val outStream: java.io.OutputStream
+            val closer: () -> Unit
+
+            if (isHttps) {
+                val conn = SslUpstreamConnection(host, port, 15_000, 20_000)
+                conn.connect()
+                inStream = conn.inputStream()
+                outStream = conn.outputStream()
+                closer = { conn.close() }
+            } else {
+                val conn = UpstreamConnection(host, port, 15_000, 20_000)
+                conn.connect()
+                inStream = conn.inputStream()
+                outStream = conn.outputStream()
+                closer = { conn.close() }
+            }
+
+            try {
+                HttpSerializer.writeRequest(outStream, request)
+                val parsed = HttpParser.parseResponse(inStream)
+                when (parsed) {
+                    is AppResult.Success -> parsed.data
+                    is AppResult.Failure -> null
+                }
+            } finally {
+                closer()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 37 — Passive Scanner
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/passive/HeadersCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.passive
+
+import com.burpdroid.core.network.http.HttpResponse
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object HeadersCheck {
+
+    private val requiredHeaders = mapOf(
+        "Strict-Transport-Security" to Severity.MEDIUM,
+        "Content-Security-Policy" to Severity.MEDIUM,
+        "X-Content-Type-Options" to Severity.LOW,
+        "X-Frame-Options" to Severity.LOW,
+        "Referrer-Policy" to Severity.LOW
+    )
+
+    fun check(request: ScanRequest, response: HttpResponse): List<Finding> {
+        val findings = mutableListOf<Finding>()
+
+        // Missing security headers
+        requiredHeaders.forEach { (header, severity) ->
+            if (!response.headers.contains(header)) {
+                findings.add(
+                    Finding(
+                        id = UUID.randomUUID().toString(),
+                        title = "Missing security header: $header",
+                        description = "The server did not set the $header header, which helps mitigate common client-side attacks.",
+                        severity = severity,
+                        type = CheckType.PASSIVE,
+                        url = request.url,
+                        evidence = "Header $header not present in response",
+                        recommendation = "Add the $header header to server responses."
+                    )
+                )
+            }
+        }
+
+        // Server version disclosure
+        response.headers.get("Server")?.let { server ->
+            if (server.matches(Regex(".*\\d+\\.\\d+.*"))) {
+                findings.add(
+                    Finding(
+                        id = UUID.randomUUID().toString(),
+                        title = "Server version disclosed",
+                        description = "The Server header exposes software version information.",
+                        severity = Severity.LOW,
+                        type = CheckType.PASSIVE,
+                        url = request.url,
+                        evidence = "Server: $server",
+                        recommendation = "Remove or genericize the Server header."
+                    )
+                )
+            }
+        }
+
+        // X-Powered-By disclosure
+        response.headers.get("X-Powered-By")?.let { powered ->
+            findings.add(
+                Finding(
+                    id = UUID.randomUUID().toString(),
+                    title = "X-Powered-By header discloses technology stack",
+                    description = "The X-Powered-By header reveals backend technology.",
+                    severity = Severity.LOW,
+                    type = CheckType.PASSIVE,
+                    url = request.url,
+                    evidence = "X-Powered-By: $powered",
+                    recommendation = "Remove the X-Powered-By header."
+                )
+            )
+        }
+
+        return findings
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/passive/InfoDisclosureCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.passive
+
+import com.burpdroid.core.network.http.HttpResponse
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object InfoDisclosureCheck {
+
+    private data class Signature(
+        val name: String,
+        val pattern: Regex,
+        val severity: Severity,
+        val recommendation: String
+    )
+
+    private val signatures = listOf(
+        Signature(
+            "Stack trace disclosed",
+            Regex("(java\\.lang\\.[A-Za-z]+Exception|System\\.NullReferenceException|Fatal error:.*on line \\d+)"),
+            Severity.MEDIUM,
+            "Suppress detailed error pages in production."
+        ),
+        Signature(
+            "SQL error message disclosed",
+            Regex("(SQL syntax.*MySQL|Warning.*mysql_|PostgreSQL.*ERROR|ORA-\\d{5}|SQLite.*error)"),
+            Severity.HIGH,
+            "Use parameterized queries and hide DB errors."
+        ),
+        Signature(
+            "Private key material exposed",
+            Regex("-----BEGIN (RSA |DSA |EC )?PRIVATE KEY-----"),
+            Severity.CRITICAL,
+            "Immediately remove leaked private keys and rotate them."
+        ),
+        Signature(
+            "Directory listing enabled",
+            Regex("Index of /.*</title>"),
+            Severity.LOW,
+            "Disable directory indexing on the web server."
+        ),
+        Signature(
+            "AWS access key exposed",
+            Regex("AKIA[0-9A-Z]{16}"),
+            Severity.CRITICAL,
+            "Remove exposed AWS keys and rotate immediately."
+        ),
+        Signature(
+            "JWT token in response",
+            Regex("eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"),
+            Severity.INFO,
+            "Ensure JWTs are not leaked in untrusted responses."
+        )
+    )
+
+    fun check(request: ScanRequest, response: HttpResponse): List<Finding> {
+        val body = response.bodyAsString()
+        if (body.isEmpty()) return emptyList()
+
+        val findings = mutableListOf<Finding>()
+        signatures.forEach { sig ->
+            val match = sig.pattern.find(body)
+            if (match != null) {
+                findings.add(
+                    Finding(
+                        id = UUID.randomUUID().toString(),
+                        title = sig.name,
+                        description = "Response body matched pattern for '${sig.name}'.",
+                        severity = sig.severity,
+                        type = CheckType.PASSIVE,
+                        url = request.url,
+                        evidence = match.value.take(120),
+                        recommendation = sig.recommendation
+                    )
+                )
+            }
+        }
+        return findings
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 38 — Active Scanner: SQLi + XSS
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/active/SqlInjectionCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.active
+
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.ScannerHttpClient
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object SqlInjectionCheck {
+
+    private val payloads = listOf(
+        "'" to Regex("(SQL syntax|mysql_fetch|You have an error in your SQL|unclosed quotation|ORA-|PostgreSQL.*ERROR|SQLite)"),
+        "' OR '1'='1" to Regex("(SQL syntax|mysql_|ORA-|PostgreSQL.*ERROR)"),
+        "1'" to Regex("(SQL syntax|mysql_|ORA-|unclosed quotation)")
+    )
+
+    suspend fun scan(
+        request: ScanRequest,
+        client: ScannerHttpClient,
+        parameter: String,
+        parameterValue: String
+    ): List<Finding> {
+        val findings = mutableListOf<Finding>()
+
+        // Baseline
+        val baseline = client.send(
+            method = "GET",
+            host = request.host,
+            port = request.port,
+            isHttps = request.isHttps,
+            path = request.path
+        ) ?: return emptyList()
+
+        val baselineBody = baseline.bodyAsString()
+
+        // Send payloads
+        for ((payload, errorPattern) in payloads) {
+            val testPath = request.path + buildQuery(parameter, parameterValue + payload)
+            val response = client.send(
+                method = "GET",
+                host = request.host,
+                port = request.port,
+                isHttps = request.isHttps,
+                path = testPath
+            ) ?: continue
+
+            val body = response.bodyAsString()
+            val errorMatch = errorPattern.find(body)
+
+            if (errorMatch != null && !errorPattern.containsMatchIn(baselineBody)) {
+                findings.add(
+                    Finding(
+                        id = UUID.randomUUID().toString(),
+                        title = "Possible SQL Injection in parameter '$parameter'",
+                        description = "Sending $payload triggered a database error signature different from baseline.",
+                        severity = Severity.HIGH,
+                        type = CheckType.ACTIVE,
+                        url = request.url,
+                        evidence = "Payload: $payload\nError snippet: ${errorMatch.value.take(120)}",
+                        recommendation = "Use parameterized queries. Test manually to confirm (may be false positive)."
+                    )
+                )
+                break
+            }
+        }
+        return findings
+    }
+
+    private fun buildQuery(parameter: String, value: String): String {
+        return "?$parameter=${java.net.URLEncoder.encode(value, "UTF-8")}"
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/active/XssCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.active
+
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.ScannerHttpClient
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object XssCheck {
+
+    private val marker = "bd7x9z"
+
+    suspend fun scan(
+        request: ScanRequest,
+        client: ScannerHttpClient,
+        parameter: String
+    ): List<Finding> {
+        val findings = mutableListOf<Finding>()
+        val payload = "<$marker>"
+
+        val testPath = request.path + "?$parameter=${java.net.URLEncoder.encode(payload, "UTF-8")}"
+        val response = client.send(
+            method = "GET",
+            host = request.host,
+            port = request.port,
+            isHttps = request.isHttps,
+            path = testPath
+        ) ?: return emptyList()
+
+        val body = response.bodyAsString()
+        if (body.contains(payload)) {
+            findings.add(
+                Finding(
+                    id = UUID.randomUUID().toString(),
+                    title = "Possible Reflected XSS in parameter '$parameter'",
+                    description = "The parameter value was reflected unencoded in the response body.",
+                    severity = Severity.HIGH,
+                    type = CheckType.ACTIVE,
+                    url = request.url,
+                    evidence = "Payload: $payload\nReflected in: ${body.substringAround(payload, 80)}",
+                    recommendation = "Encode output based on context. Verify content-type and CSP."
+                )
+            )
+        }
+        return findings
+    }
+
+    private fun String.substringAround(sub: String, radius: Int): String {
+        val idx = indexOf(sub)
+        if (idx < 0) return sub
+        val start = (idx - radius).coerceAtLeast(0)
+        val end = (idx + sub.length + radius).coerceAtMost(length)
+        return substring(start, end)
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 39 — Active Scanner: Path Traversal + Open Redirect + SSRF
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/active/PathTraversalCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.active
+
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.ScannerHttpClient
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object PathTraversalCheck {
+
+    private val payloads = listOf(
+        "../../../../etc/passwd",
+        "..%2f..%2f..%2f..%2fetc%2fpasswd",
+        "....//....//....//etc/passwd"
+    )
+
+    private val passwdSignature = Regex("root:[x*]:0:0:")
+
+    suspend fun scan(
+        request: ScanRequest,
+        client: ScannerHttpClient,
+        parameter: String
+    ): List<Finding> {
+        val findings = mutableListOf<Finding>()
+
+        for (payload in payloads) {
+            val testPath = request.path + "?$parameter=${java.net.URLEncoder.encode(payload, "UTF-8")}"
+            val response = client.send(
+                method = "GET",
+                host = request.host,
+                port = request.port,
+                isHttps = request.isHttps,
+                path = testPath
+            ) ?: continue
+
+            val body = response.bodyAsString()
+            if (passwdSignature.containsMatchIn(body)) {
+                findings.add(
+                    Finding(
+                        id = UUID.randomUUID().toString(),
+                        title = "Path Traversal in parameter '$parameter'",
+                        description = "The parameter allowed reading /etc/passwd.",
+                        severity = Severity.CRITICAL,
+                        type = CheckType.ACTIVE,
+                        url = request.url,
+                        evidence = "Payload: $payload\nResponse contains: ${passwdSignature.find(body)?.value}",
+                        recommendation = "Sanitize file paths. Use whitelists. Never trust user-supplied paths."
+                    )
+                )
+                break
+            }
+        }
+        return findings
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/active/OpenRedirectCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.active
+
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.ScannerHttpClient
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object OpenRedirectCheck {
+
+    private val testDestination = "https://burpdroid.invalid.test"
+    private val redirectParams = listOf("redirect", "url", "next", "return", "returnUrl", "goto", "target")
+
+    suspend fun scan(
+        request: ScanRequest,
+        client: ScannerHttpClient,
+        parameter: String
+    ): List<Finding> {
+        if (parameter !in redirectParams) return emptyList()
+
+        val findings = mutableListOf<Finding>()
+        val encoded = java.net.URLEncoder.encode(testDestination, "UTF-8")
+        val testPath = request.path + "?$parameter=$encoded"
+
+        val response = client.send(
+            method = "GET",
+            host = request.host,
+            port = request.port,
+            isHttps = request.isHttps,
+            path = testPath
+        ) ?: return emptyList()
+
+        val location = response.headers.get("Location")
+        if (location != null && location.contains("burpdroid.invalid.test")) {
+            findings.add(
+                Finding(
+                    id = UUID.randomUUID().toString(),
+                    title = "Possible Open Redirect in parameter '$parameter'",
+                    description = "Server responded with redirect to attacker-controlled URL.",
+                    severity = Severity.MEDIUM,
+                    type = CheckType.ACTIVE,
+                    url = request.url,
+                    evidence = "Location: $location",
+                    recommendation = "Validate redirect targets against a whitelist. Reject external URLs."
+                )
+            )
+        }
+        return findings
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/active/SsrfCheck.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner.active
+
+import com.burpdroid.feature.scanner.CheckType
+import com.burpdroid.feature.scanner.Finding
+import com.burpdroid.feature.scanner.ScanRequest
+import com.burpdroid.feature.scanner.ScannerHttpClient
+import com.burpdroid.feature.scanner.Severity
+import java.util.UUID
+
+object SsrfCheck {
+
+    private val urlParams = listOf("url", "uri", "target", "dest", "destination", "callback", "webhook")
+    private val testUrls = listOf(
+        "http://127.0.0.1:80/",
+        "http://169.254.169.254/latest/meta-data/"
+    )
+
+    suspend fun scan(
+        request: ScanRequest,
+        client: ScannerHttpClient,
+        parameter: String
+    ): List<Finding> {
+        if (parameter !in urlParams) return emptyList()
+
+        val findings = mutableListOf<Finding>()
+
+        for (testUrl in testUrls) {
+            val encoded = java.net.URLEncoder.encode(testUrl, "UTF-8")
+            val testPath = request.path + "?$parameter=$encoded"
+
+            val response = client.send(
+                method = "GET",
+                host = request.host,
+                port = request.port,
+                isHttps = request.isHttps,
+                path = testPath
+            ) ?: continue
+
+            val body = response.bodyAsString()
+
+            // Check if we got a cloud metadata-like response
+            if (body.contains("ami-id") || body.contains("instance-id") ||
+                body.contains("localhost", ignoreCase = true)) {
+                findings.add(
+                    Finding(
+                        id = UUID.randomUUID().toString(),
+                        title = "Possible SSRF in parameter '$parameter'",
+                        description = "The parameter may have caused the server to fetch an internal URL.",
+                        severity = Severity.CRITICAL,
+                        type = CheckType.ACTIVE,
+                        url = request.url,
+                        evidence = "Payload: $testUrl\nSnippet: ${body.take(200)}",
+                        recommendation = "Validate and whitelist URLs. Block access to internal IPs and metadata endpoints."
+                    )
+                )
+                break
+            }
+        }
+        return findings
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 40 — Scanner Engine + UI
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScannerEngine.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import com.burpdroid.feature.scanner.active.OpenRedirectCheck
+import com.burpdroid.feature.scanner.active.PathTraversalCheck
+import com.burpdroid.feature.scanner.active.SqlInjectionCheck
+import com.burpdroid.feature.scanner.active.SsrfCheck
+import com.burpdroid.feature.scanner.active.XssCheck
+import com.burpdroid.feature.scanner.passive.HeadersCheck
+import com.burpdroid.feature.scanner.passive.InfoDisclosureCheck
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ScannerEngine @Inject constructor(
+    private val client: ScannerHttpClient
+) {
+
+    suspend fun runPassive(request: ScanRequest): List<Finding> {
+        val response = client.send(
+            method = "GET",
+            host = request.host,
+            port = request.port,
+            isHttps = request.isHttps,
+            path = request.path
+        ) ?: return emptyList()
+
+        val findings = mutableListOf<Finding>()
+        findings.addAll(HeadersCheck.check(request, response))
+        findings.addAll(InfoDisclosureCheck.check(request, response))
+        return findings
+    }
+
+    suspend fun runActive(request: ScanRequest, parameters: List<String>): List<Finding> {
+        val findings = mutableListOf<Finding>()
+        for (param in parameters) {
+            findings.addAll(XssCheck.scan(request, client, param))
+            findings.addAll(SqlInjectionCheck.scan(request, client, param, "1"))
+            findings.addAll(PathTraversalCheck.scan(request, client, param))
+            findings.addAll(OpenRedirectCheck.scan(request, client, param))
+            findings.addAll(SsrfCheck.scan(request, client, param))
+        }
+        return findings
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScannerUiState.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+data class ScannerUiState(
+    val url: String = "",
+    val parametersText: String = "",
+    val passiveEnabled: Boolean = true,
+    val activeEnabled: Boolean = false,
+    val running: Boolean = false,
+    val currentStep: String = "",
+    val findings: List<Finding> = emptyList(),
+    val error: String? = null
+) {
+    val highRiskCount: Int get() = findings.count { it.severity.weight >= Severity.HIGH.weight }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScannerViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ScannerViewModel @Inject constructor(
+    private val engine: ScannerEngine
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ScannerUiState())
+    val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
+
+    fun setUrl(v: String) = _uiState.update { it.copy(url = v) }
+    fun setParameters(v: String) = _uiState.update { it.copy(parametersText = v) }
+    fun setPassive(v: Boolean) = _uiState.update { it.copy(passiveEnabled = v) }
+    fun setActive(v: Boolean) = _uiState.update { it.copy(activeEnabled = v) }
+
+    fun start() {
+        val s = _uiState.value
+        if (s.url.isBlank()) {
+            _uiState.update { it.copy(error = "URL is required") }
+            return
+        }
+
+        val parsed = parseUrl(s.url) ?: run {
+            _uiState.update { it.copy(error = "Invalid URL") }
+            return
+        }
+
+        val params = s.parametersText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (s.activeEnabled && params.isEmpty()) {
+            _uiState.update { it.copy(error = "Active scan requires at least one parameter") }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                running = true,
+                findings = emptyList(),
+                error = null,
+                currentStep = "Starting..."
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                if (s.passiveEnabled) {
+                    _uiState.update { it.copy(currentStep = "Passive scan...") }
+                    val passive = engine.runPassive(parsed)
+                    _uiState.update { it.copy(findings = it.findings + passive) }
+                }
+
+                if (s.activeEnabled) {
+                    _uiState.update { it.copy(currentStep = "Active scan (${params.size} params)...") }
+                    val active = engine.runActive(parsed, params)
+                    _uiState.update { it.copy(findings = it.findings + active) }
+                }
+
+                _uiState.update {
+                    it.copy(running = false, currentStep = "Done · ${it.findings.size} findings")
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(running = false, error = e.message ?: "Scan failed")
+                }
+            }
+        }
+    }
+
+    private fun parseUrl(url: String): ScanRequest? {
+        try {
+            val isHttps = url.startsWith("https://", ignoreCase = true)
+            val without = url.removePrefix("https://").removePrefix("http://")
+            val slash = without.indexOf('/')
+            val hostPort = if (slash > 0) without.substring(0, slash) else without
+            val path = if (slash > 0) without.substring(slash) else "/"
+
+            val hostParts = hostPort.split(":")
+            val host = hostParts[0]
+            val port = hostParts.getOrNull(1)?.toIntOrNull() ?: if (isHttps) 443 else 80
+
+            val finalPath = path.substringBefore('?')
+            return ScanRequest(
+                url = url,
+                host = host,
+                port = port,
+                isHttps = isHttps,
+                path = finalPath
+            )
+        } catch (_: Exception) {
+            return null
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScannerScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpBadge
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.SecondaryGreen
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun ScannerScreen(viewModel: ScannerViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Scanner", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceXs))
+        Text(
+            "⚠ For authorized targets only. Scope must permit the host.",
+            color = SecondaryGreen,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.url,
+            onValueChange = viewModel::setUrl,
+            label = { Text("Target URL") },
+            placeholder = { Text("https://example.com/page?id=1") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.parametersText,
+            onValueChange = viewModel::setParameters,
+            label = { Text("Parameters (comma-separated, for active scan)") },
+            placeholder = { Text("id, q, url") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = state.passiveEnabled, onCheckedChange = viewModel::setPassive)
+            Text("Passive", color = TextPrimary)
+            Spacer(Modifier.padding(horizontal = Dimens.SpaceSm))
+            Checkbox(checked = state.activeEnabled, onCheckedChange = viewModel::setActive)
+            Text("Active", color = TextPrimary)
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = viewModel::start,
+                enabled = !state.running,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryCyan,
+                    contentColor = DarkBackground
+                )
+            ) {
+                Text(if (state.running) "Scanning..." else "Start Scan")
+            }
+            if (state.currentStep.isNotEmpty()) {
+                Spacer(Modifier.padding(horizontal = Dimens.SpaceSm))
+                Text(state.currentStep, color = TextSecondary, fontSize = 11.sp)
+            }
+        }
+
+        state.error?.let {
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(it, color = ErrorRed, fontSize = 12.sp)
+        }
+
+        if (state.findings.isNotEmpty()) {
+            Spacer(Modifier.height(Dimens.SpaceMd))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Findings: ${state.findings.size}",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (state.highRiskCount > 0) {
+                    Spacer(Modifier.padding(horizontal = Dimens.SpaceXs))
+                    BurpBadge(text = "${state.highRiskCount} high+", textColor = ErrorRed)
+                }
+            }
+            Spacer(Modifier.height(Dimens.SpaceSm))
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)
+            ) {
+                items(state.findings, key = { it.id }) { finding ->
+                    FindingCard(finding)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FindingCard(finding: Finding) {
+    val severityColor = when (finding.severity) {
+        Severity.CRITICAL -> ErrorRed
+        Severity.HIGH -> ErrorRed
+        Severity.MEDIUM -> com.burpdroid.core.designsystem.theme.AccentOrange
+        Severity.LOW -> PrimaryCyan
+        Severity.INFO -> TextSecondary
+    }
+
+    BurpCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BurpBadge(text = finding.severity.label, textColor = severityColor)
+                Spacer(Modifier.padding(horizontal = Dimens.SpaceXs))
+                Text(
+                    text = finding.type.name,
+                    color = TextSecondary,
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(
+                text = finding.title,
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(
+                text = finding.description,
+                color = TextSecondary,
+                fontSize = 11.sp
+            )
+            if (finding.evidence.isNotEmpty()) {
+                Spacer(Modifier.height(Dimens.SpaceXs))
+                Text(
+                    text = "Evidence: ${finding.evidence}",
+                    color = PrimaryCyan,
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(
+                text = "Fix: ${finding.recommendation}",
+                color = SecondaryGreen,
+                fontSize = 10.sp
+            )
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# Wire scanner into Tools hub
+# ============================================================
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/navigation/BurpDroidNavHost.kt
+<<BURPDROID>>
+package com.burpdroid.app.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.feature.apitools.ApiToolsScreen
+import com.burpdroid.feature.cookieeditor.CookieEditorScreen
+import com.burpdroid.feature.dashboard.DashboardScreen
+import com.burpdroid.feature.decoder.DecoderScreen
+import com.burpdroid.feature.history.HistoryScreen
+import com.burpdroid.feature.intercept.InterceptScreen
+import com.burpdroid.feature.intruder.IntruderScreen
+import com.burpdroid.feature.matchreplace.MatchReplaceScreen
+import com.burpdroid.feature.repeater.RepeaterScreen
+import com.burpdroid.feature.scanner.ScannerScreen
+import com.burpdroid.feature.scope.ScopeScreen
+import com.burpdroid.feature.sequencer.SequencerScreen
+import com.burpdroid.feature.settings.SettingsScreen
+import com.burpdroid.feature.websocket.WebSocketScreen
+
+@Composable
+fun BurpDroidNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    NavHost(
+        navController = navController,
+        startDestination = TopLevelDestination.DASHBOARD.route,
+        modifier = modifier
+    ) {
+        composable(TopLevelDestination.DASHBOARD.route) { DashboardScreen() }
+        composable(TopLevelDestination.INTERCEPT.route) { InterceptScreen() }
+        composable(TopLevelDestination.HISTORY.route) { HistoryScreen() }
+        composable(TopLevelDestination.TOOLS.route) { ToolsHubScreen() }
+        composable(TopLevelDestination.SETTINGS.route) { SettingsScreen() }
+    }
+}
+
+@Composable
+private fun ToolsHubScreen() {
+    var activeTool by remember { mutableStateOf<Tool?>(null) }
+    if (activeTool != null) {
+        ToolWrapper(tool = activeTool!!, onBack = { activeTool = null })
+    } else {
+        ToolsList(onSelect = { activeTool = it })
+    }
+}
+
+private enum class Tool(val title: String, val icon: ImageVector) {
+    SCANNER("Scanner", Icons.Filled.Security),
+    REPEATER("Repeater", Icons.Filled.PlayArrow),
+    MATCH_REPLACE("Match & Replace", Icons.Filled.SwapHoriz),
+    COOKIE("Cookie Editor", Icons.Filled.Cookie),
+    DECODER("Decoder", Icons.Filled.Code),
+    SCOPE("Target Scope", Icons.Filled.Public),
+    INTRUDER("Intruder", Icons.Filled.Send),
+    SEQUENCER("Sequencer", Icons.Filled.Shuffle),
+    WEBSOCKET("WebSocket Inspector", Icons.Filled.Extension),
+    API_TOOLS("API Tools", Icons.Filled.BugReport)
+}
+
+@Composable
+private fun ToolsList(onSelect: (Tool) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Tools", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.padding(vertical = Dimens.SpaceXs))
+
+        Tool.entries.forEach { tool ->
+            BurpCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.SpaceXs)
+                    .clickable { onSelect(tool) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(tool.icon, contentDescription = null, tint = PrimaryCyan)
+                    Spacer(Modifier.width(Dimens.SpaceMd))
+                    Text(tool.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolWrapper(tool: Tool, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkBackground)
+                .statusBarsPadding()
+                .padding(Dimens.SpaceMd)
+                .clickable { onBack() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = PrimaryCyan)
+            Spacer(Modifier.width(Dimens.SpaceSm))
+            Text(tool.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when (tool) {
+                Tool.SCANNER -> ScannerScreen()
+                Tool.REPEATER -> RepeaterScreen()
+                Tool.MATCH_REPLACE -> MatchReplaceScreen()
+                Tool.COOKIE -> CookieEditorScreen()
+                Tool.DECODER -> DecoderScreen()
+                Tool.SCOPE -> ScopeScreen()
+                Tool.INTRUDER -> IntruderScreen()
+                Tool.SEQUENCER -> SequencerScreen()
+                Tool.WEBSOCKET -> WebSocketScreen()
+                Tool.API_TOOLS -> ApiToolsScreen()
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: README.md
+<<BURPDROID>>
+# BurpDroid
+
+**Web Application Security Testing for Android**
+
+## Status
+
+- Stage 1-15: Proxy engine + HTTPS MITM + intercept + history ✅
+- Stage 16-20: Navigation + Dashboard + Proxy control ✅
+- Stage 21-25: History UI + Repeater + Match&Replace + Cookie ✅
+- Stage 26-30: Intercept UI + Settings + Tools hub + Decoder + Scope ✅
+- Stage 31-35: Intruder + Sequencer + WebSocket + API Tools ✅
+- Stage 36-40: Scanner (Passive + Active: SQLi/XSS/Path Traversal/SSRF/Open Redirect) ✅
+
+## Build
+
+APK built automatically via GitHub Actions.
+
+## Requirements
+
+- Android 14 (API 34) ARM64
+- Magisk Root (optional)
+
+## License
+
+Open source — TBD
+<</BURPDROID>>

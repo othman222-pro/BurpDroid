@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "0.30.0"
+        versionName = "0.40.0"
     }
 
     buildTypes {
@@ -65,6 +65,11 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(project(":feature:decoder"))
     implementation(project(":feature:scope"))
+    implementation(project(":feature:intruder"))
+    implementation(project(":feature:sequencer"))
+    implementation(project(":feature:websocket"))
+    implementation(project(":feature:apitools"))
+    implementation(project(":feature:scanner"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -1,0 +1,1645 @@
+# ============================================================
+# STAGES 31-35 — Intruder + Sequencer + WebSocket + API Tools
+# ============================================================
+
+### FILE: settings.gradle.kts
+<<BURPDROID>>
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "BurpDroid"
+
+include(":app")
+include(":core:common")
+include(":core:designsystem")
+include(":core:database")
+include(":core:datastore")
+include(":core:network-engine")
+include(":domain")
+include(":feature:dashboard")
+include(":feature:history")
+include(":feature:repeater")
+include(":feature:matchreplace")
+include(":feature:cookieeditor")
+include(":feature:intercept")
+include(":feature:settings")
+include(":feature:decoder")
+include(":feature:scope")
+include(":feature:intruder")
+include(":feature:sequencer")
+include(":feature:websocket")
+include(":feature:apitools")
+<</BURPDROID>>
+
+### FILE: app/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.burpdroid.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.35.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":core:network-engine"))
+    implementation(project(":domain"))
+    implementation(project(":feature:dashboard"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:repeater"))
+    implementation(project(":feature:matchreplace"))
+    implementation(project(":feature:cookieeditor"))
+    implementation(project(":feature:intercept"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:decoder"))
+    implementation(project(":feature:scope"))
+    implementation(project(":feature:intruder"))
+    implementation(project(":feature:sequencer"))
+    implementation(project(":feature:websocket"))
+    implementation(project(":feature:apitools"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 31-32 — INTRUDER
+# ============================================================
+
+### FILE: feature/intruder/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.intruder"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network-engine"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/AttackType.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+enum class AttackType {
+    SNIPER,
+    BATTERING_RAM
+}
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/PayloadSubstitution.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+data class PayloadSubstitution(
+    val index: Int,
+    val payloadsUsed: Map<Int, String>,
+    val requestText: String
+)
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/RawHttpResult.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+data class RawHttpResult(
+    val statusCode: Int?,
+    val responseLength: Int,
+    val responseTimeMs: Long,
+    val error: String?
+)
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/IntruderResult.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+data class IntruderResult(
+    val index: Int,
+    val payloadsUsed: Map<Int, String>,
+    val statusCode: Int?,
+    val responseLength: Int,
+    val responseTimeMs: Long,
+    val error: String?
+)
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/IntruderEngine.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+import com.burpdroid.core.common.AppResult
+import com.burpdroid.core.network.connection.UpstreamConnection
+import com.burpdroid.core.network.http.HttpParser
+import com.burpdroid.core.network.http.HttpSerializer
+import com.burpdroid.core.network.proxy.SslUpstreamConnection
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class IntruderEngine @Inject constructor() {
+
+    private val marker = "\u00A7"
+
+    fun countPositions(template: String): Int {
+        return template.count { it.toString() == marker } / 2
+    }
+
+    fun generateRequestTexts(
+        template: String,
+        attackType: AttackType,
+        payloads: List<String>
+    ): List<PayloadSubstitution> {
+        val positions = findPositions(template)
+        if (positions.isEmpty() || payloads.isEmpty()) return emptyList()
+
+        val results = mutableListOf<PayloadSubstitution>()
+        var idx = 0
+
+        when (attackType) {
+            AttackType.SNIPER -> {
+                for (pIdx in positions.indices) {
+                    for (payload in payloads) {
+                        val used = mutableMapOf<Int, String>()
+                        used[pIdx] = payload
+                        val text = substitute(template, positions, used)
+                        results.add(PayloadSubstitution(idx++, used, text))
+                    }
+                }
+            }
+            AttackType.BATTERING_RAM -> {
+                for (payload in payloads) {
+                    val used = mutableMapOf<Int, String>()
+                    positions.indices.forEach { used[it] = payload }
+                    val text = substitute(template, positions, used)
+                    results.add(PayloadSubstitution(idx++, used, text))
+                }
+            }
+        }
+        return results
+    }
+
+    private fun findPositions(template: String): List<Pair<Int, Int>> {
+        val positions = mutableListOf<Pair<Int, Int>>()
+        var start = -1
+        for (i in template.indices) {
+            if (template[i].toString() == marker) {
+                if (start == -1) {
+                    start = i
+                } else {
+                    positions.add(start to i)
+                    start = -1
+                }
+            }
+        }
+        return positions
+    }
+
+    private fun substitute(
+        template: String,
+        positions: List<Pair<Int, Int>>,
+        values: Map<Int, String>
+    ): String {
+        val sb = StringBuilder()
+        var cursor = 0
+        for ((idx, pos) in positions.withIndex()) {
+            val (start, end) = pos
+            sb.append(template, cursor, start)
+            sb.append(values[idx] ?: "")
+            cursor = end + 1
+        }
+        sb.append(template, cursor, template.length)
+        return sb.toString()
+    }
+
+    suspend fun sendRequest(
+        requestText: String,
+        host: String,
+        port: Int,
+        isHttps: Boolean
+    ): RawHttpResult {
+        val startedAt = System.currentTimeMillis()
+        return try {
+            val parsed = HttpParser.parseRequest(requestText.byteInputStream())
+            if (parsed is AppResult.Failure) {
+                return RawHttpResult(null, 0, 0, "Parse error: ${parsed.error.message}")
+            }
+            val req = (parsed as AppResult.Success).data
+
+            val inStream: java.io.InputStream
+            val outStream: java.io.OutputStream
+            val closer: () -> Unit
+
+            if (isHttps) {
+                val conn = SslUpstreamConnection(host, port, 15_000, 30_000)
+                conn.connect()
+                inStream = conn.inputStream()
+                outStream = conn.outputStream()
+                closer = { conn.close() }
+            } else {
+                val conn = UpstreamConnection(host, port, 15_000, 30_000)
+                conn.connect()
+                inStream = conn.inputStream()
+                outStream = conn.outputStream()
+                closer = { conn.close() }
+            }
+
+            try {
+                HttpSerializer.writeRequest(outStream, req)
+                val resp = HttpParser.parseResponse(inStream)
+                val durationMs = System.currentTimeMillis() - startedAt
+                when (resp) {
+                    is AppResult.Success -> {
+                        val r = resp.data
+                        RawHttpResult(r.statusCode, r.body?.size ?: 0, durationMs, null)
+                    }
+                    is AppResult.Failure -> {
+                        RawHttpResult(null, 0, durationMs, resp.error.message)
+                    }
+                }
+            } finally {
+                closer()
+            }
+        } catch (e: Exception) {
+            RawHttpResult(null, 0, System.currentTimeMillis() - startedAt, e.message ?: "Unknown error")
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/IntruderUiState.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+data class IntruderUiState(
+    val template: String = "GET / HTTP/1.1\nHost: example.com\n\n",
+    val host: String = "",
+    val port: String = "80",
+    val isHttps: Boolean = false,
+    val attackType: AttackType = AttackType.SNIPER,
+    val payloadsText: String = "",
+    val running: Boolean = false,
+    val progress: Int = 0,
+    val total: Int = 0,
+    val results: List<IntruderResult> = emptyList(),
+    val error: String? = null
+)
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/IntruderViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class IntruderViewModel @Inject constructor(
+    private val engine: IntruderEngine
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(IntruderUiState())
+    val uiState: StateFlow<IntruderUiState> = _uiState.asStateFlow()
+
+    fun setTemplate(v: String) = _uiState.update { it.copy(template = v) }
+    fun setHost(v: String) = _uiState.update { it.copy(host = v) }
+    fun setPort(v: String) = _uiState.update { it.copy(port = v) }
+    fun setHttps(v: Boolean) = _uiState.update { it.copy(isHttps = v) }
+    fun setAttackType(v: AttackType) = _uiState.update { it.copy(attackType = v) }
+    fun setPayloads(v: String) = _uiState.update { it.copy(payloadsText = v) }
+
+    fun start() {
+        val s = _uiState.value
+        val payloads = s.payloadsText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        if (s.host.isBlank()) {
+            _uiState.update { it.copy(error = "Host is required") }
+            return
+        }
+        if (payloads.isEmpty()) {
+            _uiState.update { it.copy(error = "At least one payload required") }
+            return
+        }
+        val positions = engine.countPositions(s.template)
+        if (positions == 0) {
+            _uiState.update { it.copy(error = "Template must contain § markers") }
+            return
+        }
+        val port = s.port.toIntOrNull() ?: 80
+        val substitutions = engine.generateRequestTexts(s.template, s.attackType, payloads)
+        if (substitutions.isEmpty()) {
+            _uiState.update { it.copy(error = "No attacks generated") }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                running = true,
+                error = null,
+                results = emptyList(),
+                progress = 0,
+                total = substitutions.size
+            )
+        }
+
+        viewModelScope.launch {
+            for (sub in substitutions) {
+                val result = withContext(Dispatchers.IO) {
+                    engine.sendRequest(sub.requestText, s.host, port, s.isHttps)
+                }
+                val intruderResult = IntruderResult(
+                    index = sub.index,
+                    payloadsUsed = sub.payloadsUsed,
+                    statusCode = result.statusCode,
+                    responseLength = result.responseLength,
+                    responseTimeMs = result.responseTimeMs,
+                    error = result.error
+                )
+                _uiState.update {
+                    it.copy(
+                        results = it.results + intruderResult,
+                        progress = it.progress + 1
+                    )
+                }
+            }
+            _uiState.update { it.copy(running = false) }
+        }
+    }
+
+    fun clearResults() = _uiState.update { it.copy(results = emptyList(), progress = 0, total = 0) }
+}
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/main/kotlin/com/burpdroid/feature/intruder/IntruderScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.SecondaryGreen
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun IntruderScreen(viewModel: IntruderViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Intruder", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.host,
+            onValueChange = viewModel::setHost,
+            label = { Text("Host") },
+            placeholder = { Text("example.com") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row {
+            OutlinedTextField(
+                value = state.port,
+                onValueChange = viewModel::setPort,
+                label = { Text("Port") },
+                singleLine = true,
+                modifier = Modifier.width(96.dp)
+            )
+            Spacer(Modifier.width(Dimens.SpaceSm))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = state.isHttps, onCheckedChange = viewModel::setHttps)
+                    Text("HTTPS", color = TextPrimary)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+            AttackType.entries.forEach { type ->
+                FilterChip(
+                    selected = state.attackType == type,
+                    onClick = { viewModel.setAttackType(type) },
+                    label = { Text(type.name.replace("_", " ")) }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.template,
+            onValueChange = viewModel::setTemplate,
+            label = { Text("Template (§ markers = payload positions)") },
+            modifier = Modifier.fillMaxWidth().height(120.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.payloadsText,
+            onValueChange = viewModel::setPayloads,
+            label = { Text("Payloads (one per line)") },
+            modifier = Modifier.fillMaxWidth().height(80.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = viewModel::start,
+                enabled = !state.running,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryCyan,
+                    contentColor = DarkBackground
+                )
+            ) {
+                Text(if (state.running) "Running..." else "Start")
+            }
+            if (state.total > 0) {
+                Spacer(Modifier.width(Dimens.SpaceMd))
+                Text(
+                    text = "${state.progress} / ${state.total}",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        state.error?.let {
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(it, color = ErrorRed, fontSize = 12.sp)
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        if (state.results.isNotEmpty()) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+                items(state.results, key = { it.index }) { result ->
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "#${result.index}",
+                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.width(40.dp)
+                            )
+                            Text(
+                                text = result.statusCode?.toString() ?: "ERR",
+                                color = when {
+                                    result.error != null -> ErrorRed
+                                    result.statusCode in 200..299 -> SecondaryGreen
+                                    else -> PrimaryCyan
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.width(48.dp)
+                            )
+                            Text(
+                                text = "${result.responseLength}B",
+                                color = TextSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.width(60.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = result.payloadsUsed.values.joinToString(","),
+                                    color = TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1
+                                )
+                                if (result.error != null) {
+                                    Text(
+                                        text = result.error,
+                                        color = ErrorRed,
+                                        fontSize = 10.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 33 — SEQUENCER
+# ============================================================
+
+### FILE: feature/sequencer/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.sequencer"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/sequencer/src/main/kotlin/com/burpdroid/feature/sequencer/EntropyAnalyzer.kt
+<<BURPDROID>>
+package com.burpdroid.feature.sequencer
+
+import kotlin.math.ln
+import kotlin.math.pow
+
+object EntropyAnalyzer {
+
+    data class AnalysisResult(
+        val sampleCount: Int,
+        val uniqueCount: Int,
+        val minLength: Int,
+        val maxLength: Int,
+        val charSetSize: Int,
+        val bitsPerChar: Double,
+        val totalEntropyBits: Double
+    )
+
+    fun analyze(samples: List<String>): AnalysisResult {
+        if (samples.isEmpty()) {
+            return AnalysisResult(0, 0, 0, 0, 0, 0.0, 0.0)
+        }
+        val unique = samples.distinct().size
+        val minLen = samples.minOf { it.length }
+        val maxLen = samples.maxOf { it.length }
+        val charset = samples.flatMap { it.toList() }.distinct().size
+
+        val length = samples.first().length
+        val bitsPerChar = if (charset > 1) log2(charset.toDouble()) else 0.0
+        val totalBits = bitsPerChar * length
+
+        return AnalysisResult(
+            sampleCount = samples.size,
+            uniqueCount = unique,
+            minLength = minLen,
+            maxLength = maxLen,
+            charSetSize = charset,
+            bitsPerChar = bitsPerChar,
+            totalEntropyBits = totalBits
+        )
+    }
+
+    private fun log2(x: Double): Double = ln(x) / ln(2.0)
+}
+<</BURPDROID>>
+
+### FILE: feature/sequencer/src/main/kotlin/com/burpdroid/feature/sequencer/SequencerUiState.kt
+<<BURPDROID>>
+package com.burpdroid.feature.sequencer
+
+data class SequencerUiState(
+    val samplesText: String = "",
+    val analysis: EntropyAnalyzer.AnalysisResult? = null,
+    val error: String? = null
+)
+<</BURPDROID>>
+
+### FILE: feature/sequencer/src/main/kotlin/com/burpdroid/feature/sequencer/SequencerViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.sequencer
+
+import androidx.lifecycle.ViewModel
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import javax.inject.Inject
+
+@HiltViewModel
+class SequencerViewModel @Inject constructor() : ViewModel() {
+
+    private val _uiState = MutableStateFlow(SequencerUiState())
+    val uiState: StateFlow<SequencerUiState> = _uiState.asStateFlow()
+
+    fun setSamples(v: String) = _uiState.update { it.copy(samplesText = v) }
+
+    fun analyze() {
+        val lines = _uiState.value.samplesText.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) {
+            _uiState.update { it.copy(error = "No samples provided") }
+            return
+        }
+        try {
+            val result = EntropyAnalyzer.analyze(lines)
+            _uiState.update { it.copy(analysis = result, error = null) }
+        } catch (e: Exception) {
+            _uiState.update { it.copy(error = e.message ?: "Analysis failed") }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/sequencer/src/main/kotlin/com/burpdroid/feature/sequencer/SequencerScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.sequencer
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun SequencerScreen(viewModel: SequencerViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Sequencer", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceSm))
+        Text(
+            "Analyze randomness / entropy of tokens (session IDs, CSRF tokens, ...)",
+            color = TextSecondary,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        OutlinedTextField(
+            value = state.samplesText,
+            onValueChange = viewModel::setSamples,
+            label = { Text("Samples (one per line)") },
+            modifier = Modifier.fillMaxWidth().height(180.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        Button(onClick = viewModel::analyze) {
+            Text("Analyze")
+        }
+
+        state.error?.let {
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(it, color = ErrorRed, fontSize = 12.sp)
+        }
+
+        state.analysis?.let { a ->
+            Spacer(Modifier.height(Dimens.SpaceMd))
+            BurpCard(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    AnalysisRow("Samples", a.sampleCount.toString())
+                    AnalysisRow("Unique", a.uniqueCount.toString())
+                    AnalysisRow("Min length", a.minLength.toString())
+                    AnalysisRow("Max length", a.maxLength.toString())
+                    AnalysisRow("Charset size", a.charSetSize.toString())
+                    AnalysisRow("Bits / char", "%.2f".format(a.bitsPerChar))
+                    AnalysisRow("Total entropy", "%.1f bits".format(a.totalEntropyBits))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(value, color = PrimaryCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 34 — WEBSOCKET INSPECTOR
+# ============================================================
+
+### FILE: feature/websocket/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.websocket"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network-engine"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/websocket/src/main/kotlin/com/burpdroid/feature/websocket/WebSocketViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.websocket
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.burpdroid.core.network.websocket.WebSocketConnection
+import com.burpdroid.core.network.websocket.WebSocketFrame
+import com.burpdroid.core.network.websocket.WebSocketRecorder
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class WebSocketUiState(
+    val connections: List<WebSocketConnection> = emptyList(),
+    val frames: List<WebSocketFrame> = emptyList(),
+    val selectedConnectionId: String? = null
+)
+
+@HiltViewModel
+class WebSocketViewModel @Inject constructor(
+    private val recorder: WebSocketRecorder
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(WebSocketUiState())
+    val uiState: StateFlow<WebSocketUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            recorder.connections.collect { conns ->
+                _uiState.value = _uiState.value.copy(connections = conns)
+            }
+        }
+        viewModelScope.launch {
+            recorder.frames.collect { frames ->
+                _uiState.value = _uiState.value.copy(frames = frames)
+            }
+        }
+    }
+
+    fun selectConnection(id: String?) {
+        _uiState.value = _uiState.value.copy(selectedConnectionId = id)
+    }
+
+    fun clear() = recorder.clear()
+}
+<</BURPDROID>>
+
+### FILE: feature/websocket/src/main/kotlin/com/burpdroid/feature/websocket/WebSocketScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.websocket
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.SecondaryGreen
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun WebSocketScreen(viewModel: WebSocketViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("WebSocket Inspector", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        if (state.connections.isEmpty()) {
+            Text(
+                "No WebSocket connections recorded yet.\nConnections appear after proxy captures Upgrade: websocket.",
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+        } else {
+            Text(
+                "${state.connections.size} connection(s) · ${state.frames.size} frame(s)",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(Dimens.SpaceSm))
+
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+                items(state.connections, key = { it.id }) { conn ->
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text(conn.url, color = PrimaryCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "${conn.state} · ${conn.host}${conn.path}",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+                items(state.frames.takeLast(200)) { frame ->
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Row {
+                                Text(
+                                    text = frame.direction.name,
+                                    color = if (frame.direction.name.contains("CLIENT"))
+                                        PrimaryCyan else SecondaryGreen,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (frame.isText) "TEXT" else "BIN",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Text(
+                                text = frame.payload.take(200),
+                                color = TextPrimary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 35 — API TOOLS
+# ============================================================
+
+### FILE: feature/apitools/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.apitools"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network-engine"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/apitools/src/main/kotlin/com/burpdroid/feature/apitools/ApiToolsUiState.kt
+<<BURPDROID>>
+package com.burpdroid.feature.apitools
+
+data class ApiToolsUiState(
+    val baseUrl: String = "https://api.example.com",
+    val endpoint: String = "/v1/resource",
+    val method: String = "GET",
+    val bearerToken: String = "",
+    val body: String = "",
+    val response: String = "",
+    val durationMs: Long = 0L,
+    val isSending: Boolean = false,
+    val error: String? = null
+)
+<</BURPDROID>>
+
+### FILE: feature/apitools/src/main/kotlin/com/burpdroid/feature/apitools/ApiToolsViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.apitools
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.burpdroid.core.common.AppResult
+import com.burpdroid.core.network.http.HttpHeaders
+import com.burpdroid.core.network.http.HttpMethod
+import com.burpdroid.core.network.http.HttpParser
+import com.burpdroid.core.network.http.HttpRequest
+import com.burpdroid.core.network.http.HttpSerializer
+import com.burpdroid.core.network.proxy.SslUpstreamConnection
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class ApiToolsViewModel @Inject constructor() : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ApiToolsUiState())
+    val uiState: StateFlow<ApiToolsUiState> = _uiState.asStateFlow()
+
+    fun setBaseUrl(v: String) = _uiState.update { it.copy(baseUrl = v) }
+    fun setEndpoint(v: String) = _uiState.update { it.copy(endpoint = v) }
+    fun setMethod(v: String) = _uiState.update { it.copy(method = v.uppercase()) }
+    fun setBearer(v: String) = _uiState.update { it.copy(bearerToken = v) }
+    fun setBody(v: String) = _uiState.update { it.copy(body = v) }
+
+    fun send() {
+        val s = _uiState.value
+        if (s.baseUrl.isBlank()) {
+            _uiState.update { it.copy(error = "Base URL required") }
+            return
+        }
+        _uiState.update { it.copy(isSending = true, error = null, response = "") }
+
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { execute(s) }
+            result.fold(
+                onSuccess = { (text, duration) ->
+                    _uiState.update {
+                        it.copy(isSending = false, response = text, durationMs = duration)
+                    }
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(isSending = false, error = e.message ?: "Error")
+                    }
+                }
+            )
+        }
+    }
+
+    private fun execute(s: ApiToolsUiState): Result<Pair<String, Long>> = try {
+        val withoutProtocol = s.baseUrl.removePrefix("https://").removePrefix("http://")
+        val isHttps = s.baseUrl.startsWith("https://")
+        val hostPort = withoutProtocol.split("/").first()
+        val parts = hostPort.split(":")
+        val host = parts[0]
+        val port = parts.getOrNull(1)?.toIntOrNull() ?: if (isHttps) 443 else 80
+
+        val headers = HttpHeaders.empty()
+        headers.add("Host", "$host:$port")
+        headers.add("Accept", "application/json, */*")
+        if (s.bearerToken.isNotBlank()) {
+            headers.add("Authorization", "Bearer ${s.bearerToken}")
+        }
+        if (s.body.isNotBlank()) {
+            headers.add("Content-Type", "application/json")
+            headers.add("Content-Length", s.body.toByteArray().size.toString())
+        }
+
+        val request = HttpRequest(
+            method = HttpMethod.parse(s.method),
+            target = s.endpoint.ifBlank { "/" },
+            headers = headers,
+            body = if (s.body.isNotBlank()) s.body.toByteArray() else null
+        )
+
+        val startedAt = System.currentTimeMillis()
+        val inStream: java.io.InputStream
+        val outStream: java.io.OutputStream
+        val closer: () -> Unit
+
+        if (isHttps) {
+            val conn = SslUpstreamConnection(host, port, 15_000, 30_000)
+            conn.connect()
+            inStream = conn.inputStream()
+            outStream = conn.outputStream()
+            closer = { conn.close() }
+        } else {
+            val conn = com.burpdroid.core.network.connection.UpstreamConnection(host, port, 15_000, 30_000)
+            conn.connect()
+            inStream = conn.inputStream()
+            outStream = conn.outputStream()
+            closer = { conn.close() }
+        }
+
+        try {
+            HttpSerializer.writeRequest(outStream, request)
+            val parsed = HttpParser.parseResponse(inStream)
+            val duration = System.currentTimeMillis() - startedAt
+            when (parsed) {
+                is AppResult.Success -> {
+                    val resp = parsed.data
+                    val text = buildString {
+                        appendLine("${resp.version.label} ${resp.statusCode} ${resp.reasonPhrase}")
+                        resp.headers.all().forEach { appendLine("${it.first}: ${it.second}") }
+                        appendLine()
+                        resp.body?.let { append(String(it, Charsets.UTF_8)) }
+                    }
+                    Result.success(text to duration)
+                }
+                is AppResult.Failure -> Result.failure(Exception(parsed.error.message))
+            }
+        } finally {
+            closer()
+        }
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/apitools/src/main/kotlin/com/burpdroid/feature/apitools/ApiToolsScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.apitools
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.RequestResponseViewer
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun ApiToolsScreen(viewModel: ApiToolsViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("API Tools", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.baseUrl,
+            onValueChange = viewModel::setBaseUrl,
+            label = { Text("Base URL") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = state.method,
+                onValueChange = viewModel::setMethod,
+                label = { Text("Method") },
+                singleLine = true,
+                modifier = Modifier.width(96.dp)
+            )
+            Spacer(Modifier.width(Dimens.SpaceSm))
+            OutlinedTextField(
+                value = state.endpoint,
+                onValueChange = viewModel::setEndpoint,
+                label = { Text("Endpoint") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.bearerToken,
+            onValueChange = viewModel::setBearer,
+            label = { Text("Bearer token (optional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.body,
+            onValueChange = viewModel::setBody,
+            label = { Text("Body (JSON)") },
+            modifier = Modifier.fillMaxWidth().height(96.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = viewModel::send,
+                enabled = !state.isSending,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryCyan,
+                    contentColor = DarkBackground
+                )
+            ) {
+                Text(if (state.isSending) "Sending..." else "Send")
+            }
+            if (state.durationMs > 0) {
+                Spacer(Modifier.width(Dimens.SpaceMd))
+                Text("${state.durationMs}ms", color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+
+        state.error?.let {
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(it, color = ErrorRed, fontSize = 12.sp)
+        }
+
+        if (state.response.isNotEmpty()) {
+            Spacer(Modifier.height(Dimens.SpaceSm))
+            RequestResponseViewer(
+                content = state.response,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# Wire tools into Tools hub
+# ============================================================
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/navigation/BurpDroidNavHost.kt
+<<BURPDROID>>
+package com.burpdroid.app.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.feature.apitools.ApiToolsScreen
+import com.burpdroid.feature.cookieeditor.CookieEditorScreen
+import com.burpdroid.feature.dashboard.DashboardScreen
+import com.burpdroid.feature.decoder.DecoderScreen
+import com.burpdroid.feature.history.HistoryScreen
+import com.burpdroid.feature.intercept.InterceptScreen
+import com.burpdroid.feature.intruder.IntruderScreen
+import com.burpdroid.feature.matchreplace.MatchReplaceScreen
+import com.burpdroid.feature.repeater.RepeaterScreen
+import com.burpdroid.feature.scope.ScopeScreen
+import com.burpdroid.feature.sequencer.SequencerScreen
+import com.burpdroid.feature.settings.SettingsScreen
+import com.burpdroid.feature.websocket.WebSocketScreen
+
+@Composable
+fun BurpDroidNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    NavHost(
+        navController = navController,
+        startDestination = TopLevelDestination.DASHBOARD.route,
+        modifier = modifier
+    ) {
+        composable(TopLevelDestination.DASHBOARD.route) { DashboardScreen() }
+        composable(TopLevelDestination.INTERCEPT.route) { InterceptScreen() }
+        composable(TopLevelDestination.HISTORY.route) { HistoryScreen() }
+        composable(TopLevelDestination.TOOLS.route) { ToolsHubScreen() }
+        composable(TopLevelDestination.SETTINGS.route) { SettingsScreen() }
+    }
+}
+
+@Composable
+private fun ToolsHubScreen() {
+    var activeTool by remember { mutableStateOf<Tool?>(null) }
+    if (activeTool != null) {
+        ToolWrapper(tool = activeTool!!, onBack = { activeTool = null })
+    } else {
+        ToolsList(onSelect = { activeTool = it })
+    }
+}
+
+private enum class Tool(val title: String, val icon: ImageVector) {
+    REPEATER("Repeater", Icons.Filled.PlayArrow),
+    MATCH_REPLACE("Match & Replace", Icons.Filled.SwapHoriz),
+    COOKIE("Cookie Editor", Icons.Filled.Cookie),
+    DECODER("Decoder", Icons.Filled.Code),
+    SCOPE("Target Scope", Icons.Filled.Public),
+    INTRUDER("Intruder", Icons.Filled.Send),
+    SEQUENCER("Sequencer", Icons.Filled.Shuffle),
+    WEBSOCKET("WebSocket Inspector", Icons.Filled.Extension),
+    API_TOOLS("API Tools", Icons.Filled.BugReport)
+}
+
+@Composable
+private fun ToolsList(onSelect: (Tool) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Tools", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.padding(vertical = Dimens.SpaceXs))
+
+        Tool.entries.forEach { tool ->
+            BurpCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.SpaceXs)
+                    .clickable { onSelect(tool) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(tool.icon, contentDescription = null, tint = PrimaryCyan)
+                    Spacer(Modifier.width(Dimens.SpaceMd))
+                    Text(tool.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolWrapper(tool: Tool, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkBackground)
+                .statusBarsPadding()
+                .padding(Dimens.SpaceMd)
+                .clickable { onBack() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = PrimaryCyan
+            )
+            Spacer(Modifier.width(Dimens.SpaceSm))
+            Text(tool.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when (tool) {
+                Tool.REPEATER -> RepeaterScreen()
+                Tool.MATCH_REPLACE -> MatchReplaceScreen()
+                Tool.COOKIE -> CookieEditorScreen()
+                Tool.DECODER -> DecoderScreen()
+                Tool.SCOPE -> ScopeScreen()
+                Tool.INTRUDER -> IntruderScreen()
+                Tool.SEQUENCER -> SequencerScreen()
+                Tool.WEBSOCKET -> WebSocketScreen()
+                Tool.API_TOOLS -> ApiToolsScreen()
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: README.md
+<<BURPDROID>>
+# BurpDroid
+
+**Web Application Security Testing for Android**
+
+## Status
+
+- Stage 1-15: Proxy engine + HTTPS MITM + intercept + history ✅
+- Stage 16-20: Navigation + Dashboard + Proxy control ✅
+- Stage 21-25: History UI + Repeater + Match&Replace + Cookie ✅
+- Stage 26-30: Intercept UI + Settings + Tools hub + Decoder + Scope ✅
+- Stage 31-35: Intruder + Sequencer + WebSocket Inspector + API Tools ✅
+
+## Build
+
+APK is built automatically via GitHub Actions.
+
+## Requirements
+
+- Android 14 (API 34) ARM64
+- Magisk Root (optional)
+
+## License
+
+Open source — TBD
+<</BURPDROID>>

@@ -1,0 +1,651 @@
+# ============================================================
+# STAGES 41-45 — Report Generator + Documentation
+# ============================================================
+
+### FILE: app/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.burpdroid.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.45.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":core:network-engine"))
+    implementation(project(":domain"))
+    implementation(project(":feature:dashboard"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:repeater"))
+    implementation(project(":feature:matchreplace"))
+    implementation(project(":feature:cookieeditor"))
+    implementation(project(":feature:intercept"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:decoder"))
+    implementation(project(":feature:scope"))
+    implementation(project(":feature:intruder"))
+    implementation(project(":feature:sequencer"))
+    implementation(project(":feature:websocket"))
+    implementation(project(":feature:apitools"))
+    implementation(project(":feature:scanner"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 41 — Report Generator
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ReportGenerator.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ReportGenerator @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+
+    fun generateJson(findings: List<Finding>): String {
+        val sb = StringBuilder()
+        sb.append("{\n")
+        sb.append("  \"generated_at\": \"${timestamp()}\",\n")
+        sb.append("  \"tool\": \"BurpDroid\",\n")
+        sb.append("  \"version\": \"0.45.0\",\n")
+        sb.append("  \"total\": ${findings.size},\n")
+        sb.append("  \"findings\": [\n")
+        findings.forEachIndexed { idx, f ->
+            sb.append("    {\n")
+            sb.append("      \"id\": \"${escape(f.id)}\",\n")
+            sb.append("      \"title\": \"${escape(f.title)}\",\n")
+            sb.append("      \"severity\": \"${f.severity.label}\",\n")
+            sb.append("      \"type\": \"${f.type.name}\",\n")
+            sb.append("      \"url\": \"${escape(f.url)}\",\n")
+            sb.append("      \"description\": \"${escape(f.description)}\",\n")
+            sb.append("      \"evidence\": \"${escape(f.evidence)}\",\n")
+            sb.append("      \"recommendation\": \"${escape(f.recommendation)}\"\n")
+            sb.append("    }${if (idx < findings.size - 1) "," else ""}\n")
+        }
+        sb.append("  ]\n")
+        sb.append("}\n")
+        return sb.toString()
+    }
+
+    fun generateHtml(findings: List<Finding>): String {
+        val sb = StringBuilder()
+        sb.append("<!DOCTYPE html>\n<html><head><meta charset='utf-8'>")
+        sb.append("<title>BurpDroid Report</title>")
+        sb.append("<style>")
+        sb.append("body{font-family:sans-serif;background:#0a0e13;color:#e6edf3;margin:0;padding:20px}")
+        sb.append("h1{color:#00d4aa;border-bottom:2px solid #00d4aa;padding-bottom:10px}")
+        sb.append("h2{color:#4ade80;margin-top:20px}")
+        sb.append(".meta{color:#8b949e;font-size:12px;margin-bottom:20px}")
+        sb.append(".finding{background:#141920;border-left:4px solid #00d4aa;padding:12px;margin:12px 0;border-radius:6px}")
+        sb.append(".finding.critical{border-left-color:#f85149}")
+        sb.append(".finding.high{border-left-color:#f85149}")
+        sb.append(".finding.medium{border-left-color:#ff8a3d}")
+        sb.append(".finding.low{border-left-color:#00d4aa}")
+        sb.append(".finding.info{border-left-color:#8b949e}")
+        sb.append(".sev{display:inline-block;padding:2px 8px;border-radius:10px;background:#1e2530;font-size:11px;font-weight:bold}")
+        sb.append(".title{font-weight:bold;color:#e6edf3;font-size:14px;margin:4px 0}")
+        sb.append(".detail{font-size:12px;color:#8b949e;margin:4px 0}")
+        sb.append(".evidence{background:#0a0e13;padding:6px;border-radius:4px;font-family:monospace;font-size:11px;color:#00d4aa;margin:6px 0;word-break:break-all}")
+        sb.append("</style></head><body>")
+        sb.append("<h1>BurpDroid Scan Report</h1>")
+        sb.append("<div class='meta'>Generated: ${timestamp()} · Total findings: ${findings.size}</div>")
+
+        findings.groupBy { it.severity }.forEach { (severity, list) ->
+            sb.append("<h2>${severity.label} (${list.size})</h2>")
+            list.forEach { f ->
+                val cls = f.severity.name.lowercase()
+                sb.append("<div class='finding $cls'>")
+                sb.append("<span class='sev'>${f.severity.label}</span> ")
+                sb.append("<span class='detail'>${f.type.name}</span>")
+                sb.append("<div class='title'>${escapeHtml(f.title)}</div>")
+                sb.append("<div class='detail'>${escapeHtml(f.description)}</div>")
+                if (f.evidence.isNotEmpty()) {
+                    sb.append("<div class='evidence'>${escapeHtml(f.evidence)}</div>")
+                }
+                sb.append("<div class='detail'><b>URL:</b> ${escapeHtml(f.url)}</div>")
+                sb.append("<div class='detail'><b>Fix:</b> ${escapeHtml(f.recommendation)}</div>")
+                sb.append("</div>")
+            }
+        }
+        sb.append("</body></html>")
+        return sb.toString()
+    }
+
+    fun generateText(findings: List<Finding>): String {
+        val sb = StringBuilder()
+        sb.appendLine("BurpDroid Scan Report")
+        sb.appendLine("Generated: ${timestamp()}")
+        sb.appendLine("Findings: ${findings.size}")
+        sb.appendLine()
+        findings.sortedByDescending { it.severity.weight }.forEachIndexed { idx, f ->
+            sb.appendLine("[${idx + 1}] ${f.severity.label} — ${f.title}")
+            sb.appendLine("    Type: ${f.type.name}")
+            sb.appendLine("    URL: ${f.url}")
+            sb.appendLine("    ${f.description}")
+            if (f.evidence.isNotEmpty()) {
+                sb.appendLine("    Evidence: ${f.evidence}")
+            }
+            sb.appendLine("    Fix: ${f.recommendation}")
+            sb.appendLine()
+        }
+        return sb.toString()
+    }
+
+    fun saveToFile(findings: List<Finding>, format: String): File {
+        val dir = File(context.filesDir, "reports").apply { mkdirs() }
+        val name = "burpdroid_report_${fileTimestamp()}.$format"
+        val file = File(dir, name)
+        val content = when (format) {
+            "json" -> generateJson(findings)
+            "html" -> generateHtml(findings)
+            "txt" -> generateText(findings)
+            else -> generateJson(findings)
+        }
+        file.writeText(content)
+        return file
+    }
+
+    private fun timestamp(): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+
+    private fun fileTimestamp(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+
+    private fun escape(s: String): String = s
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "")
+
+    private fun escapeHtml(s: String): String = s
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 42 — Scanner ViewModel & Screen with Export
+# ============================================================
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScannerViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class ScannerViewModel @Inject constructor(
+    private val engine: ScannerEngine,
+    private val reportGenerator: ReportGenerator
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ScannerUiState())
+    val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
+
+    private val _exportResult = MutableStateFlow<String?>(null)
+    val exportResult: StateFlow<String?> = _exportResult.asStateFlow()
+
+    fun setUrl(v: String) = _uiState.update { it.copy(url = v) }
+    fun setParameters(v: String) = _uiState.update { it.copy(parametersText = v) }
+    fun setPassive(v: Boolean) = _uiState.update { it.copy(passiveEnabled = v) }
+    fun setActive(v: Boolean) = _uiState.update { it.copy(activeEnabled = v) }
+
+    fun dismissExport() { _exportResult.value = null }
+
+    fun start() {
+        val s = _uiState.value
+        if (s.url.isBlank()) {
+            _uiState.update { it.copy(error = "URL is required") }
+            return
+        }
+
+        val parsed = parseUrl(s.url) ?: run {
+            _uiState.update { it.copy(error = "Invalid URL") }
+            return
+        }
+
+        val params = s.parametersText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (s.activeEnabled && params.isEmpty()) {
+            _uiState.update { it.copy(error = "Active scan requires at least one parameter") }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                running = true,
+                findings = emptyList(),
+                error = null,
+                currentStep = "Starting..."
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                if (s.passiveEnabled) {
+                    _uiState.update { it.copy(currentStep = "Passive scan...") }
+                    val passive = engine.runPassive(parsed)
+                    _uiState.update { it.copy(findings = it.findings + passive) }
+                }
+
+                if (s.activeEnabled) {
+                    _uiState.update { it.copy(currentStep = "Active scan (${params.size} params)...") }
+                    val active = engine.runActive(parsed, params)
+                    _uiState.update { it.copy(findings = it.findings + active) }
+                }
+
+                _uiState.update {
+                    it.copy(running = false, currentStep = "Done · ${it.findings.size} findings")
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(running = false, error = e.message ?: "Scan failed")
+                }
+            }
+        }
+    }
+
+    fun exportJson() = exportFormat("json")
+    fun exportHtml() = exportFormat("html")
+    fun exportText() = exportFormat("txt")
+
+    private fun exportFormat(format: String) {
+        val findings = _uiState.value.findings
+        if (findings.isEmpty()) {
+            _exportResult.value = "No findings to export"
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    reportGenerator.saveToFile(findings, format)
+                }
+                _exportResult.value = "Saved: ${file.absolutePath}"
+            } catch (e: Exception) {
+                _exportResult.value = "Export failed: ${e.message}"
+            }
+        }
+    }
+
+    private fun parseUrl(url: String): ScanRequest? {
+        try {
+            val isHttps = url.startsWith("https://", ignoreCase = true)
+            val without = url.removePrefix("https://").removePrefix("http://")
+            val slash = without.indexOf('/')
+            val hostPort = if (slash > 0) without.substring(0, slash) else without
+            val path = if (slash > 0) without.substring(slash) else "/"
+
+            val hostParts = hostPort.split(":")
+            val host = hostParts[0]
+            val port = hostParts.getOrNull(1)?.toIntOrNull() ?: if (isHttps) 443 else 80
+
+            val finalPath = path.substringBefore('?')
+            return ScanRequest(
+                url = url,
+                host = host,
+                port = port,
+                isHttps = isHttps,
+                path = finalPath
+            )
+        } catch (_: Exception) {
+            return null
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/scanner/src/main/kotlin/com/burpdroid/feature/scanner/ScannerScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.scanner
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpBadge
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.SecondaryGreen
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun ScannerScreen(viewModel: ScannerViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val exportMsg by viewModel.exportResult.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Scanner", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceXs))
+        Text(
+            "⚠ For authorized targets only. Scope must permit the host.",
+            color = SecondaryGreen,
+            fontSize = 11.sp
+        )
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.url,
+            onValueChange = viewModel::setUrl,
+            label = { Text("Target URL") },
+            placeholder = { Text("https://example.com/page?id=1") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = state.parametersText,
+            onValueChange = viewModel::setParameters,
+            label = { Text("Parameters (comma-separated)") },
+            placeholder = { Text("id, q, url") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = state.passiveEnabled, onCheckedChange = viewModel::setPassive)
+            Text("Passive", color = TextPrimary)
+            Spacer(Modifier.padding(horizontal = Dimens.SpaceSm))
+            Checkbox(checked = state.activeEnabled, onCheckedChange = viewModel::setActive)
+            Text("Active", color = TextPrimary)
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = viewModel::start,
+                enabled = !state.running,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryCyan,
+                    contentColor = DarkBackground
+                )
+            ) {
+                Text(if (state.running) "Scanning..." else "Start")
+            }
+            if (state.currentStep.isNotEmpty()) {
+                Spacer(Modifier.padding(horizontal = Dimens.SpaceSm))
+                Text(state.currentStep, color = TextSecondary, fontSize = 11.sp)
+            }
+        }
+
+        state.error?.let {
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(it, color = ErrorRed, fontSize = 12.sp)
+        }
+
+        if (state.findings.isNotEmpty()) {
+            Spacer(Modifier.height(Dimens.SpaceSm))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Findings: ${state.findings.size}",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (state.highRiskCount > 0) {
+                    BurpBadge(text = "${state.highRiskCount} high+", textColor = ErrorRed)
+                }
+            }
+
+            Spacer(Modifier.height(Dimens.SpaceXs))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+                Button(onClick = viewModel::exportJson) { Text("JSON", fontSize = 11.sp) }
+                Button(onClick = viewModel::exportHtml) { Text("HTML", fontSize = 11.sp) }
+                Button(onClick = viewModel::exportText) { Text("TXT", fontSize = 11.sp) }
+            }
+
+            Spacer(Modifier.height(Dimens.SpaceSm))
+
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceXs)) {
+                items(state.findings, key = { it.id }) { finding ->
+                    FindingCard(finding)
+                }
+            }
+        }
+    }
+
+    exportMsg?.let { msg ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissExport,
+            title = { Text("Export") },
+            text = { Text(msg) },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissExport) { Text("OK") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FindingCard(finding: Finding) {
+    val severityColor = when (finding.severity) {
+        Severity.CRITICAL, Severity.HIGH -> ErrorRed
+        Severity.MEDIUM -> com.burpdroid.core.designsystem.theme.AccentOrange
+        Severity.LOW -> PrimaryCyan
+        Severity.INFO -> TextSecondary
+    }
+
+    BurpCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BurpBadge(text = finding.severity.label, textColor = severityColor)
+                Spacer(Modifier.padding(horizontal = Dimens.SpaceXs))
+                Text(finding.type.name, color = TextSecondary, fontSize = 10.sp)
+            }
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(
+                text = finding.title,
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(finding.description, color = TextSecondary, fontSize = 11.sp)
+            if (finding.evidence.isNotEmpty()) {
+                Spacer(Modifier.height(Dimens.SpaceXs))
+                Text(
+                    "Evidence: ${finding.evidence}",
+                    color = PrimaryCyan,
+                    fontSize = 10.sp
+                )
+            }
+            Spacer(Modifier.height(Dimens.SpaceXs))
+            Text(
+                "Fix: ${finding.recommendation}",
+                color = SecondaryGreen,
+                fontSize = 10.sp
+            )
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 43-45 — Documentation (Arabic + technical)
+# ============================================================
+
+### FILE: docs/README.md
+<<BURPDROID>>
+# BurpDroid Documentation
+
+| Document | Description |
+|---|---|
+| [USER_GUIDE_AR.md](USER_GUIDE_AR.md) | دليل الاستخدام العربي |
+| [BUILD_GUIDE_AR.md](BUILD_GUIDE_AR.md) | دليل البناء عبر GitHub Actions |
+| [CA_INSTALL_AR.md](CA_INSTALL_AR.md) | دليل تثبيت شهادة CA |
+| [TARGET_SCOPE_AR.md](TARGET_SCOPE_AR.md) | دليل إعداد النطاق |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Technical architecture (English) |
+| [LEGAL.md](LEGAL.md) | Legal disclaimer |
+| [PRIVACY.md](PRIVACY.md) | Privacy statement |
+<</BURPDROID>>
+
+### FILE: docs/USER_GUIDE_AR.md
+<<BURPDROID>>
+# دليل استخدام BurpDroid
+
+## ⚠️ تحذير قانوني
+
+BurpDroid أداة اختبار اختراق. استخدمها **فقط** على:
+- الأنظمة التي تملكها
+- المختبرات المصرح بها (OWASP, CTF, TryHackMe, HTB)
+- الأنظمة التي لديك إذن كتابي باختبارها
+
+**الاختبار غير المصرح به جريمة إلكترونية**.
+
+## البدء السريع
+
+### 1. تشغيل Proxy
+1. افتح التطبيق → **Dashboard**
+2. اضغط **Start Proxy** → سترى "Running · Port 8080"
+3. من أي تطبيق آخر في الهاتف، اضبط Proxy يدوياً على `127.0.0.1:8080`
+
+### 2. التقاط حركة المرور
+بعد تشغيل Proxy:
+- كل طلب من التطبيقات التي تستخدم Proxy يظهر في **History**
+- انتقل إلى **History** لمشاهدة الطلبات
+- اضغط على أي طلب لرؤية التفاصيل (Request/Response)
+
+### 3. اعتراض Requests
+1. انتقل إلى **Intercept** → فعّل Switch
+2. الطلبات الجديدة ستُعلَّق
+3. لكل طلب: اضغط **Forward** للمتابعة أو **Drop** للإلغاء
+4. أوقف Switch لإيقاف الاعتراض
+
+## الأدوات
+
+### Repeater (Tools → Repeater)
+- أعد إرسال طلبات HTTP/HTTPS معدّلة
+- عدّل Method, Host, Path, Headers, Body
+- شاهد الاستجابة الكاملة مع زمن التنفيذ
+
+### Intruder (Tools → Intruder)
+- اختبار بدفعات من الـ payloads
+- استخدم `§` لتحديد مواضع الـ payload
