@@ -3,25 +3,33 @@ package com.burpdroid.feature.scanner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
-    private val engine: ScannerEngine
+    private val engine: ScannerEngine,
+    private val reportGenerator: ReportGenerator
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
+    private val _exportResult = MutableStateFlow<String?>(null)
+    val exportResult: StateFlow<String?> = _exportResult.asStateFlow()
+
     fun setUrl(v: String) = _uiState.update { it.copy(url = v) }
     fun setParameters(v: String) = _uiState.update { it.copy(parametersText = v) }
     fun setPassive(v: Boolean) = _uiState.update { it.copy(passiveEnabled = v) }
     fun setActive(v: Boolean) = _uiState.update { it.copy(activeEnabled = v) }
+
+    fun dismissExport() { _exportResult.value = null }
 
     fun start() {
         val s = _uiState.value
@@ -71,6 +79,28 @@ class ScannerViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(running = false, error = e.message ?: "Scan failed")
                 }
+            }
+        }
+    }
+
+    fun exportJson() = exportFormat("json")
+    fun exportHtml() = exportFormat("html")
+    fun exportText() = exportFormat("txt")
+
+    private fun exportFormat(format: String) {
+        val findings = _uiState.value.findings
+        if (findings.isEmpty()) {
+            _exportResult.value = "No findings to export"
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    reportGenerator.saveToFile(findings, format)
+                }
+                _exportResult.value = "Saved: ${file.absolutePath}"
+            } catch (e: Exception) {
+                _exportResult.value = "Export failed: ${e.message}"
             }
         }
     }
