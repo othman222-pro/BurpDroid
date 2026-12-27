@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.burpdroid.app.ui.screen.WelcomeScreen
+import com.burpdroid.app.ui.BurpDroidApp
 import com.burpdroid.core.designsystem.theme.BurpDroidTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BurpDroidTheme {
-                WelcomeScreen()
+                BurpDroidApp()
             }
         }
     }

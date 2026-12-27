@@ -1,0 +1,1623 @@
+# ============================================================
+# STAGES 21-25 — History + Viewer + Repeater + MatchReplace + Cookie
+# ============================================================
+
+### FILE: settings.gradle.kts
+<<BURPDROID>>
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "BurpDroid"
+
+include(":app")
+include(":core:common")
+include(":core:designsystem")
+include(":core:database")
+include(":core:datastore")
+include(":core:network-engine")
+include(":domain")
+include(":feature:dashboard")
+include(":feature:history")
+include(":feature:repeater")
+include(":feature:matchreplace")
+include(":feature:cookieeditor")
+<</BURPDROID>>
+
+### FILE: app/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.burpdroid.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.25.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":core:network-engine"))
+    implementation(project(":domain"))
+    implementation(project(":feature:dashboard"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:repeater"))
+    implementation(project(":feature:matchreplace"))
+    implementation(project(":feature:cookieeditor"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 22 — Shared Viewer Components (in designsystem)
+# ============================================================
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/component/CodeView.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.TextPrimary
+
+enum class CodeViewMode { RAW, HEX }
+
+@Composable
+fun CodeView(
+    content: String,
+    mode: CodeViewMode,
+    modifier: Modifier = Modifier
+) {
+    val displayed = when (mode) {
+        CodeViewMode.RAW -> content
+        CodeViewMode.HEX -> toHex(content)
+    }
+    Box(
+        modifier = modifier
+            .background(DarkBackground)
+            .verticalScroll(rememberScrollState())
+            .horizontalScroll(rememberScrollState())
+            .padding(Dimens.SpaceMd)
+    ) {
+        Text(
+            text = displayed,
+            color = TextPrimary,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+            lineHeight = 18.sp
+        )
+    }
+}
+
+private fun toHex(input: String): String {
+    val bytes = input.toByteArray(Charsets.UTF_8)
+    val sb = StringBuilder()
+    for ((i, b) in bytes.withIndex()) {
+        sb.append("%02X ".format(b))
+        if ((i + 1) % 16 == 0) sb.append('\n')
+    }
+    return sb.toString()
+}
+<</BURPDROID>>
+
+### FILE: core/designsystem/src/main/kotlin/com/burpdroid/core/designsystem/component/RequestResponseViewer.kt
+<<BURPDROID>>
+package com.burpdroid.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.theme.DarkSurface
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+enum class ViewerTab { RAW, PRETTY, HEX }
+
+@Composable
+fun RequestResponseViewer(
+    content: String,
+    modifier: Modifier = Modifier,
+    initialTab: ViewerTab = ViewerTab.RAW
+) {
+    var selectedTab by remember { mutableStateOf(initialTab) }
+
+    Column(modifier = modifier.background(DarkSurface)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(DarkSurface),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ViewerTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { selectedTab = tab }
+                        .padding(Dimens.SpaceMd),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tab.name,
+                        color = if (selected) PrimaryCyan else TextSecondary,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+        val mode = when (selectedTab) {
+            ViewerTab.RAW -> CodeViewMode.RAW
+            ViewerTab.PRETTY -> CodeViewMode.RAW
+            ViewerTab.HEX -> CodeViewMode.HEX
+        }
+        CodeView(
+            content = content,
+            mode = mode,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 21 — History Feature
+# ============================================================
+
+### FILE: feature/history/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.history"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/history/src/main/kotlin/com/burpdroid/feature/history/HistoryUiState.kt
+<<BURPDROID>>
+package com.burpdroid.feature.history
+
+import com.burpdroid.core.database.entity.HistoryEntity
+
+data class HistoryUiState(
+    val entries: List<HistoryEntity> = emptyList(),
+    val selectedEntry: HistoryEntity? = null,
+    val searchQuery: String = ""
+)
+<</BURPDROID>>
+
+### FILE: feature/history/src/main/kotlin/com/burpdroid/feature/history/HistoryViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.history
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.burpdroid.core.database.dao.HistoryDao
+import com.burpdroid.core.database.entity.HistoryEntity
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class HistoryViewModel @Inject constructor(
+    private val historyDao: HistoryDao
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(HistoryUiState())
+    val uiState: StateFlow<HistoryUiState> = _uiState.asStateFlow()
+
+    private var allEntries: List<HistoryEntity> = emptyList()
+
+    init {
+        observeHistory()
+    }
+
+    private fun observeHistory() {
+        viewModelScope.launch {
+            historyDao.observeRecent(500).collect { list ->
+                allEntries = list
+                applyFilter()
+            }
+        }
+    }
+
+    fun onSearchChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        applyFilter()
+    }
+
+    fun onEntryClick(entry: HistoryEntity) {
+        _uiState.update { it.copy(selectedEntry = entry) }
+    }
+
+    fun onEntryClose() {
+        _uiState.update { it.copy(selectedEntry = null) }
+    }
+
+    fun clearAll() {
+        viewModelScope.launch {
+            historyDao.deleteAll()
+        }
+    }
+
+    private fun applyFilter() {
+        val q = _uiState.value.searchQuery.lowercase()
+        val filtered = if (q.isEmpty()) allEntries
+        else allEntries.filter {
+            it.url.lowercase().contains(q) ||
+                it.method.lowercase().contains(q) ||
+                it.host.lowercase().contains(q)
+        }
+        _uiState.update { it.copy(entries = filtered) }
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/history/src/main/kotlin/com/burpdroid/feature/history/HistoryScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.history
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.database.entity.HistoryEntity
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.component.RequestResponseViewer
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.SecondaryGreen
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun HistoryScreen(viewModel: HistoryViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val selected = state.selectedEntry
+    if (selected != null) {
+        HistoryDetail(entry = selected, onClose = viewModel::onEntryClose)
+    } else {
+        HistoryList(
+            entries = state.entries,
+            query = state.searchQuery,
+            onQueryChange = viewModel::onSearchChange,
+            onEntryClick = viewModel::onEntryClick
+        )
+    }
+}
+
+@Composable
+private fun HistoryList(
+    entries: List<HistoryEntity>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onEntryClick: (HistoryEntity) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text(
+            text = "HTTP History",
+            color = TextPrimary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(Dimens.SpaceMd))
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text("Search URL, method, host...") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        if (entries.isEmpty()) {
+            Text(
+                text = "No requests yet. Start the proxy in Dashboard.",
+                color = TextSecondary,
+                fontSize = 14.sp
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(Dimens.SpaceSm)
+            ) {
+                items(entries, key = { it.id }) { entry ->
+                    HistoryItem(entry = entry, onClick = { onEntryClick(entry) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryItem(entry: HistoryEntity, onClick: () -> Unit) {
+    BurpCard(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = entry.method,
+                color = PrimaryCyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(56.dp)
+            )
+            Text(
+                text = entry.responseStatus?.toString() ?: "...",
+                color = when {
+                    entry.responseStatus == null -> TextSecondary
+                    entry.responseStatus in 200..299 -> SecondaryGreen
+                    entry.responseStatus in 400..599 -> ErrorRed
+                    else -> TextSecondary
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.width(40.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.host,
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = entry.path,
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryDetail(entry: HistoryEntity, onClose: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(Dimens.SpaceLg),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "< Back",
+                color = PrimaryCyan,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onClose() }
+            )
+            Spacer(Modifier.width(Dimens.SpaceLg))
+            Text(
+                text = "${entry.method} ${entry.path}",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+
+        var activeTab by remember { mutableStateOf("request") }
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.SpaceLg)) {
+            TabButton("Request", activeTab == "request") { activeTab = "request" }
+            TabButton("Response", activeTab == "response") { activeTab = "response" }
+        }
+
+        val content = if (activeTab == "request") {
+            buildRequestText(entry)
+        } else {
+            buildResponseText(entry)
+        }
+
+        RequestResponseViewer(
+            content = content,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun TabButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = if (selected) PrimaryCyan else TextSecondary,
+        fontSize = 13.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        modifier = Modifier
+            .clickable { onClick() }
+            .padding(Dimens.SpaceMd)
+    )
+}
+
+private fun buildRequestText(entry: HistoryEntity): String {
+    return buildString {
+        appendLine("${entry.method} ${entry.path} HTTP/1.1")
+        appendLine(entry.requestHeaders)
+        if (!entry.requestBody.isNullOrEmpty()) {
+            appendLine()
+            appendLine(entry.requestBody)
+        }
+    }
+}
+
+private fun buildResponseText(entry: HistoryEntity): String {
+    return buildString {
+        appendLine("HTTP/1.1 ${entry.responseStatus ?: "..."} ${entry.responseStatus?.let { code ->
+            when (code) { 200 -> "OK"; 404 -> "Not Found"; 500 -> "Server Error"; else -> "" }
+        } ?: ""}")
+        appendLine(entry.responseHeaders ?: "")
+        if (!entry.responseBody.isNullOrEmpty()) {
+            appendLine()
+            appendLine(entry.responseBody)
+        }
+    }
+}
+
+private val Int.dp: androidx.compose.ui.unit.Dp
+    get() = androidx.compose.ui.unit.Dp(this.toFloat())
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 23 — Repeater
+# ============================================================
+
+### FILE: feature/repeater/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.repeater"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network-engine"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/repeater/src/main/kotlin/com/burpdroid/feature/repeater/RepeaterUiState.kt
+<<BURPDROID>>
+package com.burpdroid.feature.repeater
+
+data class RepeaterUiState(
+    val method: String = "GET",
+    val host: String = "",
+    val path: String = "/",
+    val headers: String = "User-Agent: BurpDroid-Repeater\nAccept: */*",
+    val body: String = "",
+    val response: String = "",
+    val isSending: Boolean = false,
+    val error: String? = null,
+    val durationMs: Long = 0L
+)
+<</BURPDROID>>
+
+### FILE: feature/repeater/src/main/kotlin/com/burpdroid/feature/repeater/RepeaterViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.repeater
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.burpdroid.core.common.AppResult
+import com.burpdroid.core.network.connection.UpstreamConnection
+import com.burpdroid.core.network.http.HttpHeaders
+import com.burpdroid.core.network.http.HttpMethod
+import com.burpdroid.core.network.http.HttpParser
+import com.burpdroid.core.network.http.HttpRequest
+import com.burpdroid.core.network.http.HttpSerializer
+import com.burpdroid.core.network.proxy.SslUpstreamConnection
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class RepeaterViewModel @Inject constructor() : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RepeaterUiState())
+    val uiState: StateFlow<RepeaterUiState> = _uiState.asStateFlow()
+
+    fun onMethodChange(v: String) = _uiState.update { it.copy(method = v.uppercase()) }
+    fun onHostChange(v: String) = _uiState.update { it.copy(host = v) }
+    fun onPathChange(v: String) = _uiState.update { it.copy(path = v) }
+    fun onHeadersChange(v: String) = _uiState.update { it.copy(headers = v) }
+    fun onBodyChange(v: String) = _uiState.update { it.copy(body = v) }
+
+    fun send() {
+        val state = _uiState.value
+        if (state.host.isBlank()) {
+            _uiState.update { it.copy(error = "Host is required") }
+            return
+        }
+        _uiState.update { it.copy(isSending = true, error = null, response = "") }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) { executeRequest(state) }
+            result.fold(
+                onSuccess = { (respText, durationMs) ->
+                    _uiState.update {
+                        it.copy(isSending = false, response = respText, durationMs = durationMs)
+                    }
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(isSending = false, error = e.message ?: "Unknown error")
+                    }
+                }
+            )
+        }
+    }
+
+    private fun executeRequest(state: RepeaterUiState): Result<Pair<String, Long>> = try {
+        val hostPort = state.host.split(":")
+        val host = hostPort[0]
+        val port = hostPort.getOrNull(1)?.toIntOrNull() ?: 80
+        val isHttps = port == 443 || state.host.startsWith("https://")
+
+        val headersObj = HttpHeaders.empty()
+        state.headers.split("\n").filter { it.contains(":") }.forEach { line ->
+            val idx = line.indexOf(':')
+            headersObj.add(line.substring(0, idx).trim(), line.substring(idx + 1).trim())
+        }
+        if (!headersObj.contains("Host")) headersObj.add("Host", "$host:$port")
+        if (state.body.isNotEmpty() && !headersObj.contains("Content-Length")) {
+            headersObj.add("Content-Length", state.body.toByteArray().size.toString())
+        }
+
+        val request = HttpRequest(
+            method = HttpMethod.parse(state.method),
+            target = state.path.ifBlank { "/" },
+            headers = headersObj,
+            body = if (state.body.isNotEmpty()) state.body.toByteArray() else null
+        )
+
+        val startedAt = System.currentTimeMillis()
+        val inStream: java.io.InputStream
+        val outStream: java.io.OutputStream
+        val closer: () -> Unit
+
+        if (isHttps) {
+            val conn = SslUpstreamConnection(host, port, 15_000, 30_000)
+            conn.connect()
+            inStream = conn.inputStream()
+            outStream = conn.outputStream()
+            closer = { conn.close() }
+        } else {
+            val conn = UpstreamConnection(host, port, 15_000, 30_000)
+            conn.connect()
+            inStream = conn.inputStream()
+            outStream = conn.outputStream()
+            closer = { conn.close() }
+        }
+
+        try {
+            HttpSerializer.writeRequest(outStream, request)
+            val parsed = HttpParser.parseResponse(inStream)
+            val durationMs = System.currentTimeMillis() - startedAt
+            when (parsed) {
+                is AppResult.Success -> {
+                    val resp = parsed.data
+                    val text = buildString {
+                        appendLine("${resp.version.label} ${resp.statusCode} ${resp.reasonPhrase}")
+                        resp.headers.all().forEach { appendLine("${it.first}: ${it.second}") }
+                        appendLine()
+                        resp.body?.let { append(String(it, Charsets.UTF_8)) }
+                    }
+                    Result.success(text to durationMs)
+                }
+                is AppResult.Failure -> Result.failure(Exception(parsed.error.message))
+            }
+        } finally {
+            closer()
+        }
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/repeater/src/main/kotlin/com/burpdroid/feature/repeater/RepeaterScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.repeater
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.RequestResponseViewer
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.DarkSurface
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun RepeaterScreen(viewModel: RepeaterViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text(
+            text = "Repeater",
+            color = TextPrimary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = state.method,
+                onValueChange = viewModel::onMethodChange,
+                label = { Text("Method") },
+                modifier = Modifier.width(96.dp),
+                singleLine = true
+            )
+            Spacer(Modifier.width(Dimens.SpaceSm))
+            OutlinedTextField(
+                value = state.host,
+                onValueChange = viewModel::onHostChange,
+                label = { Text("Host") },
+                placeholder = { Text("example.com:443") },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+        OutlinedTextField(
+            value = state.path,
+            onValueChange = viewModel::onPathChange,
+            label = { Text("Path") },
+            placeholder = { Text("/api/v1/users") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+        OutlinedTextField(
+            value = state.headers,
+            onValueChange = viewModel::onHeadersChange,
+            label = { Text("Headers") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+        OutlinedTextField(
+            value = state.body,
+            onValueChange = viewModel::onBodyChange,
+            label = { Text("Body") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(80.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Button(
+                onClick = viewModel::send,
+                enabled = !state.isSending,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryCyan,
+                    contentColor = DarkBackground
+                )
+            ) {
+                Text(if (state.isSending) "Sending..." else "Send")
+            }
+            if (state.durationMs > 0) {
+                Spacer(Modifier.width(Dimens.SpaceMd))
+                Text(
+                    text = "${state.durationMs}ms",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            state.error?.let {
+                Spacer(Modifier.width(Dimens.SpaceMd))
+                Text(
+                    text = it,
+                    color = ErrorRed,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        if (state.response.isNotEmpty()) {
+            RequestResponseViewer(
+                content = state.response,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Spacer(Modifier.fillMaxSize())
+        }
+    }
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 24 — Match & Replace
+# ============================================================
+
+### FILE: feature/matchreplace/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.matchreplace"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/matchreplace/src/main/kotlin/com/burpdroid/feature/matchreplace/MatchReplaceRule.kt
+<<BURPDROID>>
+package com.burpdroid.feature.matchreplace
+
+data class MatchReplaceRule(
+    val id: String,
+    val name: String,
+    val find: String,
+    val replace: String,
+    val isRegex: Boolean = false,
+    val direction: Direction = Direction.REQUEST,
+    val enabled: Boolean = true
+) {
+    enum class Direction { REQUEST, RESPONSE, BOTH }
+}
+<</BURPDROID>>
+
+### FILE: feature/matchreplace/src/main/kotlin/com/burpdroid/feature/matchreplace/MatchReplaceViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.matchreplace
+
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.util.UUID
+import javax.inject.Inject
+import dagger.hilt.android.lifecycle.HiltViewModel
+
+data class MatchReplaceUiState(
+    val rules: List<MatchReplaceRule> = emptyList()
+)
+
+@HiltViewModel
+class MatchReplaceViewModel @Inject constructor() : ViewModel() {
+
+    private val _uiState = MutableStateFlow(MatchReplaceUiState())
+    val uiState: StateFlow<MatchReplaceUiState> = _uiState.asStateFlow()
+
+    fun addRule(name: String, find: String, replace: String, isRegex: Boolean, direction: MatchReplaceRule.Direction) {
+        val rule = MatchReplaceRule(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            find = find,
+            replace = replace,
+            isRegex = isRegex,
+            direction = direction
+        )
+        _uiState.update { it.copy(rules = it.rules + rule) }
+    }
+
+    fun toggleRule(id: String) {
+        _uiState.update { state ->
+            state.copy(rules = state.rules.map {
+                if (it.id == id) it.copy(enabled = !it.enabled) else it
+            })
+        }
+    }
+
+    fun deleteRule(id: String) {
+        _uiState.update { it.copy(rules = it.rules.filterNot { r -> r.id == id }) }
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/matchreplace/src/main/kotlin/com/burpdroid/feature/matchreplace/MatchReplaceScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.matchreplace
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun MatchReplaceScreen(viewModel: MatchReplaceViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Match & Replace",
+                color = TextPrimary,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Button(onClick = { showDialog = true }) {
+                Text("+ Add")
+            }
+        }
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        if (state.rules.isEmpty()) {
+            Text(
+                text = "No rules yet. Tap + Add to create one.",
+                color = TextSecondary,
+                fontSize = 14.sp
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceSm)) {
+                items(state.rules, key = { it.id }) { rule ->
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = rule.enabled, onCheckedChange = { viewModel.toggleRule(rule.id) })
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rule.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text(
+                                    text = "${rule.find} → ${rule.replace}",
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            TextButton(onClick = { viewModel.deleteRule(rule.id) }) {
+                                Text("Delete", color = PrimaryCyan)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDialog) {
+        AddRuleDialog(
+            onDismiss = { showDialog = false },
+            onAdd = { name, find, replace, regex, dir ->
+                viewModel.addRule(name, find, replace, regex, dir)
+                showDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddRuleDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, String, Boolean, MatchReplaceRule.Direction) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var find by remember { mutableStateOf("") }
+    var replace by remember { mutableStateOf("") }
+    var isRegex by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New Rule") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Name") }, modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(Dimens.SpaceSm))
+                OutlinedTextField(
+                    value = find, onValueChange = { find = it },
+                    label = { Text("Find") }, modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(Dimens.SpaceSm))
+                OutlinedTextField(
+                    value = replace, onValueChange = { replace = it },
+                    label = { Text("Replace") }, modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(Dimens.SpaceSm))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isRegex, onCheckedChange = { isRegex = it })
+                    Text("Regex", color = TextPrimary)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(name, find, replace, isRegex, MatchReplaceRule.Direction.REQUEST) },
+                enabled = name.isNotBlank() && find.isNotBlank()
+            ) { Text("Add") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+<</BURPDROID>>
+
+# ============================================================
+# STAGE 25 — Cookie Editor
+# ============================================================
+
+### FILE: feature/cookieeditor/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.cookieeditor"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/cookieeditor/src/main/kotlin/com/burpdroid/feature/cookieeditor/CookieItem.kt
+<<BURPDROID>>
+package com.burpdroid.feature.cookieeditor
+
+data class CookieItem(
+    val name: String,
+    val value: String,
+    val domain: String,
+    val path: String = "/",
+    val secure: Boolean = false,
+    val httpOnly: Boolean = false,
+    val sameSite: String? = null
+)
+<</BURPDROID>>
+
+### FILE: feature/cookieeditor/src/main/kotlin/com/burpdroid/feature/cookieeditor/CookieEditorViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.cookieeditor
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.burpdroid.core.database.dao.HistoryDao
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class CookieEditorUiState(
+    val cookies: List<CookieItem> = emptyList(),
+    val domains: List<String> = emptyList(),
+    val selectedDomain: String? = null,
+    val isLoading: Boolean = false
+)
+
+@HiltViewModel
+class CookieEditorViewModel @Inject constructor(
+    private val historyDao: HistoryDao
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(CookieEditorUiState())
+    val uiState: StateFlow<CookieEditorUiState> = _uiState.asStateFlow()
+
+    init {
+        loadCookies()
+    }
+
+    fun refresh() = loadCookies()
+
+    fun onDomainSelect(domain: String) {
+        _uiState.value = _uiState.value.copy(selectedDomain = domain)
+    }
+
+    fun clearDomainFilter() {
+        _uiState.value = _uiState.value.copy(selectedDomain = null)
+    }
+
+    private fun loadCookies() {
+        _uiState.value = _uiState.value.copy(isLoading = true)
+        viewModelScope.launch {
+            try {
+                val entries = historyDao.observeRecent(500)
+                // Take a snapshot via runBlocking alternative - just collect first emission
+                entries.collect { list ->
+                    val all = list.flatMap { entry ->
+                        parseSetCookies(entry.responseHeaders ?: "", entry.host)
+                    }
+                    // Deduplicate by name+domain (last wins)
+                    val dedup = all.groupBy { it.name to it.domain }.map { it.value.last() }
+                    val domains = dedup.map { it.domain }.distinct().sorted()
+                    _uiState.value = CookieEditorUiState(
+                        cookies = dedup.sortedBy { it.domain + it.name },
+                        domains = domains,
+                        selectedDomain = _uiState.value.selectedDomain
+                    )
+                    return@collect
+                }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(isLoading = false)
+            }
+        }
+    }
+
+    private fun parseSetCookies(headers: String, domain: String): List<CookieItem> {
+        val items = mutableListOf<CookieItem>()
+        headers.split("\r\n", "\n").forEach { line ->
+            if (line.startsWith("Set-Cookie:", ignoreCase = true)) {
+                val value = line.substringAfter(":").trim()
+                val parts = value.split(";").map { it.trim() }
+                val nameValue = parts.firstOrNull()?.split("=", limit = 2) ?: return@forEach
+                if (nameValue.size == 2) {
+                    val name = nameValue[0].trim()
+                    val cookieValue = nameValue[1].trim()
+                    val secure = parts.any { it.equals("Secure", ignoreCase = true) }
+                    val httpOnly = parts.any { it.equals("HttpOnly", ignoreCase = true) }
+                    val sameSite = parts.firstOrNull { it.startsWith("SameSite=", ignoreCase = true) }
+                        ?.substringAfter("=")?.trim()
+                    val path = parts.firstOrNull { it.startsWith("Path=", ignoreCase = true) }
+                        ?.substringAfter("=")?.trim() ?: "/"
+                    items.add(
+                        CookieItem(
+                            name = name,
+                            value = cookieValue,
+                            domain = domain,
+                            path = path,
+                            secure = secure,
+                            httpOnly = httpOnly,
+                            sameSite = sameSite
+                        )
+                    )
+                }
+            }
+        }
+        return items
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/cookieeditor/src/main/kotlin/com/burpdroid/feature/cookieeditor/CookieEditorScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.cookieeditor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.burpdroid.core.designsystem.component.BurpBadge
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun CookieEditorScreen(viewModel: CookieEditorViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val visible = state.selectedDomain?.let { d -> state.cookies.filter { it.domain == d } }
+        ?: state.cookies
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Cookie Editor", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        if (state.cookies.isEmpty()) {
+            Text(
+                "No cookies captured yet. Cookies appear after proxy captures Set-Cookie headers.",
+                color = TextSecondary,
+                fontSize = 13.sp
+            )
+        } else {
+            if (state.selectedDomain != null) {
+                Text(
+                    text = "Filtered: ${state.selectedDomain} (tap to clear)",
+                    color = PrimaryCyan,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = Dimens.SpaceSm)
+                )
+            }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.SpaceSm)) {
+                items(visible) { cookie ->
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Row {
+                                Text(
+                                    cookie.name,
+                                    color = PrimaryCyan,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (cookie.secure) BurpBadge(text = "Secure", textColor = PrimaryCyan)
+                            }
+                            Text(
+                                cookie.value,
+                                color = TextPrimary,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${cookie.domain}${cookie.path}${if (cookie.httpOnly) " · HttpOnly" else ""}${cookie.sameSite?.let { " · $it" } ?: ""}",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val Int.dp: androidx.compose.ui.unit.Dp
+    get() = androidx.compose.ui.unit.Dp(this.toFloat())
+<</BURPDROID>>
+
+# ============================================================
+# Wire up navigation
+# ============================================================
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/navigation/BurpDroidNavHost.kt
+<<BURPDROID>>
+package com.burpdroid.app.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+import com.burpdroid.feature.cookieeditor.CookieEditorScreen
+import com.burpdroid.feature.dashboard.DashboardScreen
+import com.burpdroid.feature.history.HistoryScreen
+import com.burpdroid.feature.matchreplace.MatchReplaceScreen
+import com.burpdroid.feature.repeater.RepeaterScreen
+
+@Composable
+fun BurpDroidNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    NavHost(
+        navController = navController,
+        startDestination = TopLevelDestination.DASHBOARD.route,
+        modifier = modifier
+    ) {
+        composable(TopLevelDestination.DASHBOARD.route) { DashboardScreen() }
+        composable(TopLevelDestination.INTERCEPT.route) {
+            PlaceholderScreen("Intercept", "Intercept UI coming in stage 26+")
+        }
+        composable(TopLevelDestination.HISTORY.route) { HistoryScreen() }
+        composable(TopLevelDestination.TOOLS.route) { ToolsScreen() }
+        composable(TopLevelDestination.SETTINGS.route) {
+            PlaceholderScreen("Settings", "Settings UI coming soon")
+        }
+    }
+}
+
+@Composable
+private fun ToolsScreen() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(DarkBackground),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Tools", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text("Repeater / Match & Replace / Cookie Editor", color = TextSecondary, fontSize = 13.sp)
+            Spacer(Modifier.height(16.dp))
+            RepeaterScreen()
+        }
+    }
+}
+
+@Composable
+private fun PlaceholderScreen(title: String, subtitle: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(DarkBackground),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text(subtitle, color = TextSecondary, fontSize = 14.sp)
+        }
+    }
+}
+
+@Suppress("unused")
+@Composable
+private fun UnusedScreens() {
+    // Keep references so the modules are compiled
+    MatchReplaceScreen()
+    CookieEditorScreen()
+}
+<</BURPDROID>>
+
+### FILE: README.md
+<<BURPDROID>>
+# BurpDroid
+
+**Web Application Security Testing for Android**
+A mobile-native security testing toolkit for authorized penetration testing.
+
+## Status
+
+- Stage 1-15: Proxy engine + HTTPS MITM + intercept + history ✅
+- Stage 16-20: Navigation + Dashboard + Proxy control ✅
+- Stage 21-25: History UI + Viewer + Repeater + Match&Replace + Cookie Editor ✅
+
+## Build
+
+APK is built automatically via GitHub Actions on every push.
+
+## Requirements
+
+- Android 14 (API 34) ARM64
+- Magisk Root (optional, for advanced features)
+
+## License
+
+Open source — TBD
+<</BURPDROID>>

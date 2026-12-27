@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "0.10.0"
+        versionName = "0.30.0"
     }
 
     buildTypes {
@@ -44,6 +44,7 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
         }
     }
 }
@@ -55,15 +56,29 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":core:network-engine"))
     implementation(project(":domain"))
+    implementation(project(":feature:dashboard"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:repeater"))
+    implementation(project(":feature:matchreplace"))
+    implementation(project(":feature:cookieeditor"))
+    implementation(project(":feature:intercept"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:decoder"))
+    implementation(project(":feature:scope"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
     debugImplementation(libs.androidx.ui.tooling)
 
     implementation(libs.hilt.android)

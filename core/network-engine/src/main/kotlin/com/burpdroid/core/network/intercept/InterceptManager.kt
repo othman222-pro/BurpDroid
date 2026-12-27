@@ -22,6 +22,7 @@ class InterceptManager @Inject constructor() {
     val pendingResponses: StateFlow<List<InterceptedResponse>> = _pendingResponses
 
     @Volatile private var enabled: Boolean = false
+    @Volatile private var interceptAll: Boolean = false
 
     private val requestDecisions = mutableMapOf<String, CompletableDeferred<HttpRequest?>>()
     private val responseDecisions = mutableMapOf<String, CompletableDeferred<HttpResponse?>>()
@@ -29,17 +30,22 @@ class InterceptManager @Inject constructor() {
     fun setEnabled(value: Boolean) { enabled = value }
     fun isEnabled(): Boolean = enabled
 
+    fun setInterceptAll(value: Boolean) { interceptAll = value }
+    fun isInterceptAll(): Boolean = interceptAll
+
     fun setRules(newRules: List<InterceptRule>) {
         _rules.value = newRules.sortedByDescending { it.priority }
     }
 
     fun shouldIntercept(request: HttpRequest): Boolean {
         if (!enabled) return false
+        if (interceptAll) return true
         return _rules.value.any { InterceptRuleMatcher.matches(it, request) }
     }
 
     fun shouldIntercept(response: HttpResponse): Boolean {
         if (!enabled) return false
+        if (interceptAll) return true
         return _rules.value.any { InterceptRuleMatcher.matches(it, response) }
     }
 

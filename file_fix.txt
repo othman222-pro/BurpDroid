@@ -1,0 +1,252 @@
+### DELETE: app/src/main/kotlin/com/burpdroid/app/service/ProxyForegroundService.kt
+
+### DELETE: app/src/main/kotlin/com/burpdroid/app/service/ProxyNotificationHelper.kt
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/service/ProxyNotificationHelper.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.os.Build
+
+object ProxyNotificationHelper {
+    const val CHANNEL_ID = "burpdroid_proxy"
+    const val CHANNEL_NAME = "BurpDroid Proxy"
+    const val NOTIFICATION_ID = 1001
+
+    fun createChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                CHANNEL_NAME,
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Proxy status notifications"
+                setShowBadge(false)
+            }
+            val nm = context.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(channel)
+        }
+    }
+
+    fun buildNotification(context: Context): Notification {
+        val launchIntent = context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+        val pi = if (launchIntent != null) {
+            PendingIntent.getActivity(
+                context, 0, launchIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        } else null
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
+
+        return builder
+            .setContentTitle("BurpDroid Proxy")
+            .setContentText("Proxy is running")
+            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .apply { if (pi != null) setContentIntent(pi) }
+            .setOngoing(true)
+            .build()
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/main/kotlin/com/burpdroid/core/network/service/ProxyForegroundService.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.service
+
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import dagger.hilt.android.AndroidEntryPoint
+
+@AndroidEntryPoint
+class ProxyForegroundService : Service() {
+
+    companion object {
+        const val ACTION_START = "com.burpdroid.app.action.START_PROXY"
+        const val ACTION_STOP = "com.burpdroid.app.action.STOP_PROXY"
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ProxyNotificationHelper.createChannel(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START -> {
+                startForeground(
+                    ProxyNotificationHelper.NOTIFICATION_ID,
+                    ProxyNotificationHelper.buildNotification(this)
+                )
+            }
+            ACTION_STOP -> {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+        return START_STICKY
+    }
+}
+<</BURPDROID>>
+
+### FILE: app/src/main/AndroidManifest.xml
+<<BURPDROID>>
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".BurpDroidApplication"
+        android:allowBackup="false"
+        android:label="BurpDroid"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name="com.burpdroid.core.network.service.ProxyForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_FGS_SUBTYPE"
+                android:value="HTTP/HTTPS proxy for security testing" />
+        </service>
+    </application>
+</manifest>
+<</BURPDROID>>
+
+### FILE: feature/dashboard/src/main/kotlin/com/burpdroid/feature/dashboard/DashboardViewModel.kt
+<<BURPDROID>>
+package com.burpdroid.feature.dashboard
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.burpdroid.core.database.dao.HistoryDao
+import com.burpdroid.core.network.proxy.ProxyEngine
+import com.burpdroid.core.network.proxy.ProxyEngineState
+import com.burpdroid.core.network.service.ProxyForegroundService
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val proxyEngine: ProxyEngine,
+    private val historyDao: HistoryDao
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(DashboardUiState())
+    val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
+
+    init {
+        refreshProxyState()
+        observeStats()
+    }
+
+    private fun refreshProxyState() {
+        _uiState.update { it.copy(proxyRunning = proxyEngine.isRunning()) }
+    }
+
+    private fun observeStats() {
+        viewModelScope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) { historyDao.count() }
+                _uiState.update { it.copy(requestCount = count) }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun startProxy() {
+        viewModelScope.launch {
+            val state = withContext(Dispatchers.IO) { proxyEngine.start(8080) }
+            when (state) {
+                is ProxyEngineState.Running -> {
+                    _uiState.update {
+                        it.copy(proxyRunning = true, proxyPort = state.port, error = null)
+                    }
+                    startForegroundService()
+                }
+                is ProxyEngineState.Error -> {
+                    _uiState.update { it.copy(error = state.message) }
+                }
+                else -> {}
+            }
+        }
+    }
+
+    fun stopProxy() {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { proxyEngine.stop() }
+            _uiState.update { it.copy(proxyRunning = false) }
+            stopForegroundService()
+        }
+    }
+
+    fun dismissError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
+    private fun startForegroundService() {
+        try {
+            val intent = Intent(context, ProxyForegroundService::class.java).apply {
+                action = ProxyForegroundService.ACTION_START
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopForegroundService() {
+        try {
+            val intent = Intent(context, ProxyForegroundService::class.java).apply {
+                action = ProxyForegroundService.ACTION_STOP
+            }
+            context.startService(intent)
+        } catch (_: Exception) {
+        }
+    }
+}
+<</BURPDROID>>
