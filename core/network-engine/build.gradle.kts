@@ -37,4 +37,5 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.bouncycastle.prov)
     implementation(libs.bouncycastle.pkix)
+    testImplementation(libs.junit)
 }

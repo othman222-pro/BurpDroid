@@ -1,0 +1,1076 @@
+# ============================================================
+# STAGES 46-50 — Tests + Release + Comparer + Docs + Final
+# ============================================================
+
+### FILE: gradle/libs.versions.toml
+<<BURPDROID>>
+[versions]
+agp = "8.7.3"
+kotlin = "2.0.21"
+ksp = "2.0.21-1.0.27"
+hilt = "2.52"
+hiltNavigation = "1.2.0"
+room = "2.6.1"
+datastore = "1.1.1"
+navigation = "2.8.5"
+coreKtx = "1.15.0"
+lifecycle = "2.8.7"
+activityCompose = "1.9.3"
+composeBom = "2024.12.01"
+coroutines = "1.9.0"
+bouncycastle = "1.78.1"
+junit = "4.13.2"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
+androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigation" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
+hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
+bouncycastle-prov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
+bouncycastle-pkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bouncycastle" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+<</BURPDROID>>
+
+### FILE: settings.gradle.kts
+<<BURPDROID>>
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "BurpDroid"
+
+include(":app")
+include(":core:common")
+include(":core:designsystem")
+include(":core:database")
+include(":core:datastore")
+include(":core:network-engine")
+include(":domain")
+include(":feature:dashboard")
+include(":feature:history")
+include(":feature:repeater")
+include(":feature:matchreplace")
+include(":feature:cookieeditor")
+include(":feature:intercept")
+include(":feature:settings")
+include(":feature:decoder")
+include(":feature:scope")
+include(":feature:intruder")
+include(":feature:sequencer")
+include(":feature:websocket")
+include(":feature:apitools")
+include(":feature:scanner")
+include(":feature:comparer")
+<</BURPDROID>>
+
+### FILE: app/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.burpdroid.app"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:datastore"))
+    implementation(project(":core:network-engine"))
+    implementation(project(":domain"))
+    implementation(project(":feature:dashboard"))
+    implementation(project(":feature:history"))
+    implementation(project(":feature:repeater"))
+    implementation(project(":feature:matchreplace"))
+    implementation(project(":feature:cookieeditor"))
+    implementation(project(":feature:intercept"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:decoder"))
+    implementation(project(":feature:scope"))
+    implementation(project(":feature:intruder"))
+    implementation(project(":feature:sequencer"))
+    implementation(project(":feature:websocket"))
+    implementation(project(":feature:apitools"))
+    implementation(project(":feature:scanner"))
+    implementation(project(":feature:comparer"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    debugImplementation(libs.androidx.ui.tooling)
+
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: core/common/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.core.common"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    testImplementation(libs.junit)
+}
+<</BURPDROID>>
+
+### FILE: core/common/src/test/kotlin/com/burpdroid/core/common/AppResultTest.kt
+<<BURPDROID>>
+package com.burpdroid.core.common
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppResultTest {
+
+    @Test
+    fun successOnSuccessInvoked() {
+        var called = false
+        val result = AppResult.Success("hello")
+        result.onSuccess { called = true }
+        assertTrue(called)
+    }
+
+    @Test
+    fun failureOnFailureInvoked() {
+        var called = false
+        val result: AppResult<String> = AppResult.Failure(AppError.Unknown("err"))
+        result.onFailure { called = true }
+        assertTrue(called)
+    }
+
+    @Test
+    fun getOrNullReturnsValueOnSuccess() {
+        val result = AppResult.Success(42)
+        assertEquals(42, result.getOrNull())
+    }
+
+    @Test
+    fun getOrNullReturnsNullOnFailure() {
+        val result: AppResult<Int> = AppResult.Failure(AppError.Unknown("err"))
+        assertNull(result.getOrNull())
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.core.network"
+    compileSdk = 35
+
+    defaultConfig {
+        minSdk = 26
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    packaging {
+        resources {
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:database"))
+    implementation(project(":domain"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.bouncycastle.prov)
+    implementation(libs.bouncycastle.pkix)
+    testImplementation(libs.junit)
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/test/kotlin/com/burpdroid/core/network/http/HttpMethodTest.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.http
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class HttpMethodTest {
+
+    @Test
+    fun parseGet() {
+        assertEquals(HttpMethod.GET, HttpMethod.parse("GET"))
+    }
+
+    @Test
+    fun parsePostCaseInsensitive() {
+        assertEquals(HttpMethod.POST, HttpMethod.parse("post"))
+    }
+
+    @Test
+    fun parseUnknownReturnsUnknown() {
+        assertEquals(HttpMethod.UNKNOWN, HttpMethod.parse("FOOBAR"))
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/test/kotlin/com/burpdroid/core/network/http/HttpHeadersTest.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.http
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HttpHeadersTest {
+
+    @Test
+    fun addAndGet() {
+        val h = HttpHeaders.empty()
+        h.add("X-Test", "value")
+        assertEquals("value", h.get("X-Test"))
+    }
+
+    @Test
+    fun caseInsensitiveGet() {
+        val h = HttpHeaders.empty()
+        h.add("Content-Type", "text/html")
+        assertEquals("text/html", h.get("content-type"))
+    }
+
+    @Test
+    fun setOverridesExisting() {
+        val h = HttpHeaders.empty()
+        h.add("X-Test", "old")
+        h.set("X-Test", "new")
+        assertEquals("new", h.get("X-Test"))
+        assertEquals(1, h.getAll("X-Test").size)
+    }
+
+    @Test
+    fun removeDeletes() {
+        val h = HttpHeaders.empty()
+        h.add("X-Test", "value")
+        h.remove("X-Test")
+        assertFalse(h.contains("X-Test"))
+    }
+
+    @Test
+    fun copyIndependent() {
+        val h1 = HttpHeaders.empty().apply { add("X-A", "1") }
+        val h2 = h1.copy().apply { add("X-B", "2") }
+        assertTrue(h1.contains("X-A"))
+        assertFalse(h1.contains("X-B"))
+        assertTrue(h2.contains("X-A"))
+        assertTrue(h2.contains("X-B"))
+    }
+}
+<</BURPDROID>>
+
+### FILE: core/network-engine/src/test/kotlin/com/burpdroid/core/network/http/HttpParserTest.kt
+<<BURPDROID>>
+package com.burpdroid.core.network.http
+
+import com.burpdroid.core.common.AppResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HttpParserTest {
+
+    @Test
+    fun parseSimpleGet() {
+        val raw = "GET /test HTTP/1.1\r\nHost: example.com\r\nAccept: */*\r\n\r\n"
+        val result = HttpParser.parseRequest(raw.byteInputStream())
+        assertTrue(result is AppResult.Success)
+        val req = (result as AppResult.Success).data
+        assertEquals(HttpMethod.GET, req.method)
+        assertEquals("/test", req.target)
+        assertEquals("example.com", req.host)
+    }
+
+    @Test
+    fun parsePostWithBody() {
+        val body = "hello=world"
+        val raw = "POST /api HTTP/1.1\r\nHost: example.com\r\nContent-Length: ${body.length}\r\n\r\n$body"
+        val result = HttpParser.parseRequest(raw.byteInputStream())
+        assertTrue(result is AppResult.Success)
+        val req = (result as AppResult.Success).data
+        assertEquals(HttpMethod.POST, req.method)
+        assertEquals("hello=world", req.bodyAsString())
+    }
+
+    @Test
+    fun parseResponse() {
+        val raw = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello"
+        val result = HttpParser.parseResponse(raw.byteInputStream())
+        assertTrue(result is AppResult.Success)
+        val resp = (result as AppResult.Success).data
+        assertEquals(200, resp.statusCode)
+        assertEquals("hello", resp.bodyAsString())
+    }
+
+    @Test
+    fun parseMalformedReturnsFailure() {
+        val result = HttpParser.parseRequest("garbage".byteInputStream())
+        assertTrue(result is AppResult.Failure)
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/intruder/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.intruder"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:network-engine"))
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    testImplementation(libs.junit)
+}
+<</BURPDROID>>
+
+### FILE: feature/intruder/src/test/kotlin/com/burpdroid/feature/intruder/IntruderEngineTest.kt
+<<BURPDROID>>
+package com.burpdroid.feature.intruder
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class IntruderEngineTest {
+
+    private val engine = IntruderEngine()
+
+    @Test
+    fun countPositionsNoMarkers() {
+        assertEquals(0, engine.countPositions("GET / HTTP/1.1"))
+    }
+
+    @Test
+    fun countPositionsTwo() {
+        assertEquals(2, engine.countPositions("GET /§x§/§y§ HTTP/1.1"))
+    }
+
+    @Test
+    fun generateSniperPayloads() {
+        val template = "GET /?id=§1§ HTTP/1.1"
+        val payloads = listOf("a", "b", "c")
+        val subs = engine.generateRequestTexts(template, AttackType.SNIPER, payloads)
+        assertEquals(3, subs.size)
+        assertTrue(subs[0].requestText.contains("id=a"))
+        assertTrue(subs[1].requestText.contains("id=b"))
+        assertTrue(subs[2].requestText.contains("id=c"))
+    }
+
+    @Test
+    fun generateBatteringRamPayloads() {
+        val template = "GET /?a=§1§&b=§2§ HTTP/1.1"
+        val payloads = listOf("x", "y")
+        val subs = engine.generateRequestTexts(template, AttackType.BATTERING_RAM, payloads)
+        assertEquals(2, subs.size)
+        assertTrue(subs[0].requestText.contains("a=x&b=x"))
+        assertTrue(subs[1].requestText.contains("a=y&b=y"))
+    }
+}
+<</BURPDROID>>
+
+### FILE: feature/comparer/build.gradle.kts
+<<BURPDROID>>
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+
+android {
+    namespace = "com.burpdroid.feature.comparer"
+    compileSdk = 35
+    defaultConfig { minSdk = 26 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+}
+<</BURPDROID>>
+
+### FILE: feature/comparer/src/main/kotlin/com/burpdroid/feature/comparer/ComparerScreen.kt
+<<BURPDROID>>
+package com.burpdroid.feature.comparer
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.ErrorRed
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.SecondaryGreen
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.core.designsystem.theme.TextSecondary
+
+@Composable
+fun ComparerScreen() {
+    var textA by remember { mutableStateOf("") }
+    var textB by remember { mutableStateOf("") }
+    var onlyA by remember { mutableStateOf<List<String>>(emptyList()) }
+    var onlyB by remember { mutableStateOf<List<String>>(emptyList()) }
+    var compared by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Comparer", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(Dimens.SpaceSm))
+        Text("Diff two texts line-by-line", color = TextSecondary, fontSize = 12.sp)
+
+        Spacer(Modifier.height(Dimens.SpaceMd))
+
+        OutlinedTextField(
+            value = textA,
+            onValueChange = { textA = it },
+            label = { Text("Text A") },
+            modifier = Modifier.fillMaxWidth().height(120.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        OutlinedTextField(
+            value = textB,
+            onValueChange = { textB = it },
+            label = { Text("Text B") },
+            modifier = Modifier.fillMaxWidth().height(120.dp)
+        )
+
+        Spacer(Modifier.height(Dimens.SpaceSm))
+
+        Row {
+            Button(
+                onClick = {
+                    val linesA = textA.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    val linesB = textB.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    onlyA = linesA.filter { it !in linesB }
+                    onlyB = linesB.filter { it !in linesA }
+                    compared = true
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryCyan,
+                    contentColor = DarkBackground
+                )
+            ) { Text("Compare") }
+        }
+
+        if (compared) {
+            Spacer(Modifier.height(Dimens.SpaceMd))
+
+            if (onlyA.isEmpty() && onlyB.isEmpty()) {
+                Text("Identical", color = SecondaryGreen, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                if (onlyA.isNotEmpty()) {
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text("Only in A (${onlyA.size})", color = ErrorRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(Dimens.SpaceXs))
+                            onlyA.forEach { line ->
+                                Text("- $line", color = TextPrimary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+                if (onlyB.isNotEmpty()) {
+                    Spacer(Modifier.height(Dimens.SpaceSm))
+                    BurpCard(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text("Only in B (${onlyB.size})", color = SecondaryGreen, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(Dimens.SpaceXs))
+                            onlyB.forEach { line ->
+                                Text("+ $line", color = TextPrimary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: app/src/main/kotlin/com/burpdroid/app/navigation/BurpDroidNavHost.kt
+<<BURPDROID>>
+package com.burpdroid.app.navigation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.Cookie
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import com.burpdroid.core.designsystem.component.BurpCard
+import com.burpdroid.core.designsystem.theme.DarkBackground
+import com.burpdroid.core.designsystem.theme.Dimens
+import com.burpdroid.core.designsystem.theme.PrimaryCyan
+import com.burpdroid.core.designsystem.theme.TextPrimary
+import com.burpdroid.feature.apitools.ApiToolsScreen
+import com.burpdroid.feature.comparer.ComparerScreen
+import com.burpdroid.feature.cookieeditor.CookieEditorScreen
+import com.burpdroid.feature.dashboard.DashboardScreen
+import com.burpdroid.feature.decoder.DecoderScreen
+import com.burpdroid.feature.history.HistoryScreen
+import com.burpdroid.feature.intercept.InterceptScreen
+import com.burpdroid.feature.intruder.IntruderScreen
+import com.burpdroid.feature.matchreplace.MatchReplaceScreen
+import com.burpdroid.feature.repeater.RepeaterScreen
+import com.burpdroid.feature.scanner.ScannerScreen
+import com.burpdroid.feature.scope.ScopeScreen
+import com.burpdroid.feature.sequencer.SequencerScreen
+import com.burpdroid.feature.settings.SettingsScreen
+import com.burpdroid.feature.websocket.WebSocketScreen
+
+@Composable
+fun BurpDroidNavHost(
+    navController: NavHostController,
+    modifier: Modifier = Modifier
+) {
+    NavHost(
+        navController = navController,
+        startDestination = TopLevelDestination.DASHBOARD.route,
+        modifier = modifier
+    ) {
+        composable(TopLevelDestination.DASHBOARD.route) { DashboardScreen() }
+        composable(TopLevelDestination.INTERCEPT.route) { InterceptScreen() }
+        composable(TopLevelDestination.HISTORY.route) { HistoryScreen() }
+        composable(TopLevelDestination.TOOLS.route) { ToolsHubScreen() }
+        composable(TopLevelDestination.SETTINGS.route) { SettingsScreen() }
+    }
+}
+
+@Composable
+private fun ToolsHubScreen() {
+    var activeTool by remember { mutableStateOf<Tool?>(null) }
+    if (activeTool != null) {
+        ToolWrapper(tool = activeTool!!, onBack = { activeTool = null })
+    } else {
+        ToolsList(onSelect = { activeTool = it })
+    }
+}
+
+private enum class Tool(val title: String, val icon: ImageVector) {
+    SCANNER("Scanner", Icons.Filled.Security),
+    REPEATER("Repeater", Icons.Filled.PlayArrow),
+    MATCH_REPLACE("Match & Replace", Icons.Filled.SwapHoriz),
+    COMPARER("Comparer", Icons.Filled.CompareArrows),
+    COOKIE("Cookie Editor", Icons.Filled.Cookie),
+    DECODER("Decoder", Icons.Filled.Code),
+    SCOPE("Target Scope", Icons.Filled.Public),
+    INTRUDER("Intruder", Icons.Filled.Send),
+    SEQUENCER("Sequencer", Icons.Filled.Shuffle),
+    WEBSOCKET("WebSocket Inspector", Icons.Filled.Extension),
+    API_TOOLS("API Tools", Icons.Filled.BugReport)
+}
+
+@Composable
+private fun ToolsList(onSelect: (Tool) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(Dimens.SpaceLg)
+    ) {
+        Text("Tools", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.padding(vertical = Dimens.SpaceXs))
+
+        Tool.entries.forEach { tool ->
+            BurpCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.SpaceXs)
+                    .clickable { onSelect(tool) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(tool.icon, contentDescription = null, tint = PrimaryCyan)
+                    Spacer(Modifier.width(Dimens.SpaceMd))
+                    Text(tool.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolWrapper(tool: Tool, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkBackground)
+                .statusBarsPadding()
+                .padding(Dimens.SpaceMd)
+                .clickable { onBack() },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = PrimaryCyan)
+            Spacer(Modifier.width(Dimens.SpaceSm))
+            Text(tool.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when (tool) {
+                Tool.SCANNER -> ScannerScreen()
+                Tool.REPEATER -> RepeaterScreen()
+                Tool.MATCH_REPLACE -> MatchReplaceScreen()
+                Tool.COMPARER -> ComparerScreen()
+                Tool.COOKIE -> CookieEditorScreen()
+                Tool.DECODER -> DecoderScreen()
+                Tool.SCOPE -> ScopeScreen()
+                Tool.INTRUDER -> IntruderScreen()
+                Tool.SEQUENCER -> SequencerScreen()
+                Tool.WEBSOCKET -> WebSocketScreen()
+                Tool.API_TOOLS -> ApiToolsScreen()
+            }
+        }
+    }
+}
+<</BURPDROID>>
+
+### FILE: .github/workflows/build.yml
+<<BURPDROID>>
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Compile + Unit Tests
+        run: |
+          gradle \
+            :app:assembleDebug \
+            :core:common:testDebugUnitTest \
+            :core:network-engine:testDebugUnitTest \
+            :feature:intruder:testDebugUnitTest \
+            --stacktrace
+
+      - name: Report Success
+        if: success()
+        run: echo "✅ Compile + tests passed"
+<</BURPDROID>>
+
+### FILE: .github/workflows/release.yml
+<<BURPDROID>>
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Release APK
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: burpdroid-release
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+<</BURPDROID>>
+
+### FILE: docs/TESTS.md
+<<BURPDROID>>
+# Tests Report
+
+## Unit tests
+
+| Module | Test file | Coverage |
+|---|---|---|
+| core:common | AppResultTest | Success/Failure paths |
+| core:network-engine | HttpMethodTest | parse (GET, case-insensitive, unknown) |
+| core:network-engine | HttpHeadersTest | add, get, set, remove, copy |
+| core:network-engine | HttpParserTest | GET/POST/response/malformed |
+| feature:intruder | IntruderEngineTest | countPositions, Sniper, Battering Ram |
+
+**How to run**: Automatic via GitHub Actions.
+
+## Not tested (honest)
+
+- Proxy server runtime (socket testing)
+- TLS MITM (cert validation in test env)
+- Intercept pausing (concurrency)
+- Scanner checks (real HTTP endpoints)
+- UI (Compose)
+- Room migrations
+- DataStore
+
+## Manual verification (required on device)
+
+- [ ] Proxy starts on 8080
+- [ ] HTTP requests appear in History
+- [ ] Repeater sends requests
+- [ ] Decoder Base64 works
+- [ ] Scanner passive runs
+- [ ] Scanner detects missing headers
+- [ ] Intercept pauses request
+- [ ] CA export works
+<</BURPDROID>>
+
+### FILE: docs/STATUS.md
+<<BURPDROID>>
+# Implementation Status
+
+## Implemented ✅
+
+| Feature | Status |
+|---|---|
+| HTTP Proxy | ✅ |
+| HTTPS MITM | ✅ (needs CA) |
+| TLS CA generation | ✅ |
+| Intercept (req + resp) | ✅ |
+| HTTP History | ✅ |
+| Repeater | ✅ |
+| Decoder | ✅ |
+| Comparer | ✅ |
+| Sequencer | ✅ |
+| Target Scope UI | ✅ |
+| Cookie Editor | ✅ |
+| Match & Replace | ✅ (in-memory) |
+| Intruder | ✅ |
+| WebSocket detection | ✅ (recording) |
+| API Tools | ✅ |
+
+## Partially Implemented ⚠️
+
+| Feature | Missing |
+|---|---|
+| Scanner Passive | Headers + Info Disclosure only |
+| Scanner Active | Error-based SQLi, reflected XSS, Path Traversal, SSRF, Open Redirect. No Blind/Time-based/IDOR/CSRF |
+| WebSocket Interception | Detection only (no MITM) |
+| HTTP/2 | Basic |
+| Match & Replace | No persistence |
+| Cookie Editor | Read-only |
+| Scope enforcement | Stored but not enforced by proxy |
+
+## Not Implemented ❌
+
+- Session Manager (full)
+- Macros
+- Extension API
+- Certificate Pinning bypass
+- IDOR/CSRF/Auth scanning
+- Blind SQLi/Time-based
+- DOM XSS
+
+## BurpDroid is NOT
+
+- ❌ Burp Suite replacement
+- ❌ Full scanner
+- ❌ Pinning bypass tool
+<</BURPDROID>>
+
+### FILE: docs/RELEASE.md
+<<BURPDROID>>
+# Release Guide
+
+## Download APK
+
+### Debug APK
+Actions → Build → latest run → Artifacts → `burpdroid-debug`
+
+### Release APK
+Actions → Release → Run workflow → Artifacts → `burpdroid-release`
+
+## Version bumping
+In `app/build.gradle.kts`:
+```kotlin
+versionCode = 1
+versionName = "1.0.0"

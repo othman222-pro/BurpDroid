@@ -15,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "0.45.0"
+        versionName = "1.0.0"
     }
 
     buildTypes {
@@ -25,6 +25,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("debug")
         }
         debug {
             applicationIdSuffix = ".debug"
@@ -70,6 +71,7 @@ dependencies {
     implementation(project(":feature:websocket"))
     implementation(project(":feature:apitools"))
     implementation(project(":feature:scanner"))
+    implementation(project(":feature:comparer"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

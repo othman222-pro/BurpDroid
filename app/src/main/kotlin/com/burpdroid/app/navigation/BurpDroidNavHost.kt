@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Cookie
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.PlayArrow
@@ -47,6 +48,7 @@ import com.burpdroid.core.designsystem.theme.Dimens
 import com.burpdroid.core.designsystem.theme.PrimaryCyan
 import com.burpdroid.core.designsystem.theme.TextPrimary
 import com.burpdroid.feature.apitools.ApiToolsScreen
+import com.burpdroid.feature.comparer.ComparerScreen
 import com.burpdroid.feature.cookieeditor.CookieEditorScreen
 import com.burpdroid.feature.dashboard.DashboardScreen
 import com.burpdroid.feature.decoder.DecoderScreen
@@ -93,6 +95,7 @@ private enum class Tool(val title: String, val icon: ImageVector) {
     SCANNER("Scanner", Icons.Filled.Security),
     REPEATER("Repeater", Icons.Filled.PlayArrow),
     MATCH_REPLACE("Match & Replace", Icons.Filled.SwapHoriz),
+    COMPARER("Comparer", Icons.Filled.CompareArrows),
     COOKIE("Cookie Editor", Icons.Filled.Cookie),
     DECODER("Decoder", Icons.Filled.Code),
     SCOPE("Target Scope", Icons.Filled.Public),
@@ -158,6 +161,7 @@ private fun ToolWrapper(tool: Tool, onBack: () -> Unit) {
                 Tool.SCANNER -> ScannerScreen()
                 Tool.REPEATER -> RepeaterScreen()
                 Tool.MATCH_REPLACE -> MatchReplaceScreen()
+                Tool.COMPARER -> ComparerScreen()
                 Tool.COOKIE -> CookieEditorScreen()
                 Tool.DECODER -> DecoderScreen()
                 Tool.SCOPE -> ScopeScreen()

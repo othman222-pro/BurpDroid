@@ -1,12 +1,14 @@
-name: Compile Check
+name: Build
 
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main, master]
   workflow_dispatch:
 
 jobs:
-  compile-check:
+  build-debug:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,9 +24,15 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Compile Check
-        run: gradle :app:assembleDebug --stacktrace
+      - name: Compile + Unit Tests
+        run: |
+          gradle \
+            :app:assembleDebug \
+            :core:common:testDebugUnitTest \
+            :core:network-engine:testDebugUnitTest \
+            :feature:intruder:testDebugUnitTest \
+            --stacktrace
 
-      - name: Report Result
+      - name: Report Success
         if: success()
-        run: echo "✅ COMPILE PASSED — checkpoint green"
+        run: echo "✅ Compile + tests passed"
